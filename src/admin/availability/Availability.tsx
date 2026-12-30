@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -108,7 +108,16 @@ export default function AvailabilityPage() {
   const availability = useAvailability();
   const appointments = useAppointments();
 
-  const today = useMemo(() => new Date(), []);
+  const today = useMemo(() => {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit",
+    }).formatToParts(new Date());
+    const date = ["year", "month", "day"]
+      .map((part) => parts.find((item) => item.type === part)?.value ?? "")
+      .join("-");
+    return new Date(date + "T12:00:00");
+  }, []);
+  const todayDate = formatDateStr(today);
   const [currentYear, setCurrentYear] = useState(today.getFullYear());
   const [currentMonth, setCurrentMonth] = useState(today.getMonth());
   const [selectedDateStr, setSelectedDateStr] = useState(formatDateStr(today));
@@ -117,6 +126,44 @@ export default function AvailabilityPage() {
   const [blockModalOpen, setBlockModalOpen] = useState(false);
   const [blockReason, setBlockReason] = useState("Showroom closed for private event");
   const [customReason, setCustomReason] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    function onEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setBlockModalOpen(false);
+    }
+    document.addEventListener("keydown", onEscape);
+    return () => document.removeEventListener("keydown", onEscape);
+  }, []);
+
+  function selectDate(date: string) {
+    setSelectedDateStr(date);
+    setError("");
+  }
+
+  // Supports existing synchronous services that return void or an error result.
+  function runUpdate(action: () => unknown): boolean {
+    setError("");
+    try {
+      const result = action();
+      if (typeof result === "string" && result) {
+        setError(result);
+        return false;
+      }
+      if (result === false ||
+          (result && typeof result === "object" && "success" in result && result.success === false)) {
+        const message = result && typeof result === "object" && "error" in result
+          ? String(result.error || "Unable to update availability.")
+          : "Unable to update availability.";
+        setError(message);
+        return false;
+      }
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to update availability.");
+      return false;
+    }
+  }
 
   const calendarDays = useMemo(
     () => getDaysInMonth(currentYear, currentMonth),
@@ -169,19 +216,63 @@ export default function AvailabilityPage() {
   );
 
   function handleToggleDateBlock() {
+    setError("");
     if (selectedDateBlocked) {
-      unblockDate(selectedDateStr);
+      runUpdate(() => unblockDate(selectedDateStr));
     } else {
+      if (selectedDateStr < todayDate || !isSelectedDayOpen) {
+        setError("Choose a current or future showroom opening day.");
+        return;
+      }
+      if (selectedDateBookings.length > 0) {
+        setError("Resolve existing appointments before blocking this date.");
+        return;
+      }
+      setBlockReason("Showroom closed for private event");
+      setCustomReason("");
       setBlockModalOpen(true);
     }
+  }
+
+  function handleSlotToggle(time: string, blocked: boolean) {
+    if (!blocked && selectedDateBookings.some((item) => item.time === time)) {
+      setError("Resolve existing appointments before blocking this time slot.");
+      return;
+    }
+    runUpdate(() => toggleBlockSlot(selectedDateStr, time));
+  }
+
+  function handleCapacityChange(value: number) {
+    if (![1, 2, 3].includes(value)) return;
+    const counts = new Map<string, number>();
+    for (const item of appointments) {
+      if (item.date < todayDate || (item.status !== "Accepted" && item.status !== "Pending")) continue;
+      const key = item.date + "|" + item.time;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    if (value < availability.maxAppointmentsPerSlot &&
+        [...counts.values()].some((count) => count > value)) {
+      setError("The new capacity is below existing bookings. Resolve overlapping bookings first.");
+      return;
+    }
+    runUpdate(() => updateMaxCapacity(value));
   }
 
   function confirmBlockDate() {
     const finalReason =
       blockReason === "Other"
-        ? customReason.trim() || "Showroom unavailable"
+        ? customReason.trim()
         : blockReason;
-    blockDate(selectedDateStr, finalReason);
+    if (!finalReason) {
+      setError("Please enter a reason for blocking the date.");
+      return;
+    }
+    if (selectedDateBookings.length > 0 || selectedDateStr < todayDate || !isSelectedDayOpen) {
+      setBlockModalOpen(false);
+      setError("This date cannot be blocked until existing appointments are resolved.");
+      return;
+    }
+    if (!runUpdate(() => blockDate(selectedDateStr, finalReason))) return;
     setBlockModalOpen(false);
     setCustomReason("");
   }
@@ -309,7 +400,9 @@ export default function AvailabilityPage() {
                 availability,
               );
               const availableSlots = slots.filter((s) => s.isAvailable).length;
-              const isFullyBooked = isDayOpen && !isBlocked && availableSlots === 0;
+              const isPast = cell.dateStr < todayDate;
+              const isFullyBooked = !isPast && isDayOpen && !isBlocked &&
+                slots.length > 0 && slots.every((slot) => slot.isCapacityReached);
 
               return (
                 <div
@@ -319,15 +412,17 @@ export default function AvailabilityPage() {
                   } ${isSelected ? "selected" : ""} ${
                     isBlocked ? "blocked" : ""
                   } ${isFullyBooked ? "fully-booked" : ""}`}
-                  onClick={() => setSelectedDateStr(cell.dateStr)}
+                  onClick={() => selectDate(cell.dateStr)}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
-                      setSelectedDateStr(cell.dateStr);
+                      e.preventDefault();
+                      selectDate(cell.dateStr);
                     }
                   }}
                   aria-label={`Select ${cell.dateStr}`}
+                  aria-pressed={isSelected}
                 >
                   <span className="mc-avail-day-num">{cell.date.getDate()}</span>
 
@@ -339,13 +434,15 @@ export default function AvailabilityPage() {
                     <span className="mc-avail-day-tag mc-tag-closed">
                       Closed
                     </span>
+                  ) : isPast ? (
+                    <span className="mc-avail-day-tag mc-tag-closed">Past</span>
                   ) : isFullyBooked ? (
                     <span className="mc-avail-day-tag mc-tag-full">
                       Full
                     </span>
                   ) : (
                     <span className="mc-avail-day-tag mc-tag-available">
-                      {availableSlots} open
+                      {availableSlots > 0 ? `${availableSlots} open` : "Unavailable"}
                     </span>
                   )}
                 </div>
@@ -377,7 +474,7 @@ export default function AvailabilityPage() {
                 {selectedDateBlocked
                   ? "Date Blocked"
                   : !isSelectedDayOpen
-                    ? "Showroom Closed (Sunday)"
+                    ? "Showroom Closed"
                     : "Showroom Open"}
               </strong>
               {selectedDateReason && (
@@ -389,6 +486,7 @@ export default function AvailabilityPage() {
 
             <button
               type="button"
+              disabled={!selectedDateBlocked && (selectedDateStr < todayDate || !isSelectedDayOpen)}
               className={`mc-avail-btn-toggle-block ${
                 selectedDateBlocked ? "mc-btn-unblock" : "mc-btn-block"
               }`}
@@ -407,6 +505,8 @@ export default function AvailabilityPage() {
               )}
             </button>
           </div>
+
+          {error && !blockModalOpen && <p role="alert" style={{ color: "#974b2c" }}>{error}</p>}
 
           {/* WARNING IF BLOCKING DATE HAS BOOKINGS */}
           {selectedDateBlocked && selectedDateBookings.length > 0 && (
@@ -437,6 +537,7 @@ export default function AvailabilityPage() {
           </div>
 
           <div className="mc-avail-slots-list">
+            {selectedDateSlots.length === 0 && <p>No consultation slots for this date.</p>}
             {selectedDateSlots.map((slot) => {
               const blockedForThisDay =
                 (availability.blockedTimeSlots[selectedDateStr] || []).includes(
@@ -463,9 +564,8 @@ export default function AvailabilityPage() {
                     <button
                       type="button"
                       className="mc-avail-slot-toggle"
-                      onClick={() =>
-                        toggleBlockSlot(selectedDateStr, slot.time)
-                      }
+                      disabled={selectedDateStr < todayDate || selectedDateBlocked || !isSelectedDayOpen}
+                      onClick={() => handleSlotToggle(slot.time, blockedForThisDay)}
                       title={
                         blockedForThisDay
                           ? "Unlock this time slot"
@@ -488,7 +588,7 @@ export default function AvailabilityPage() {
             <select
               id="slot-capacity-select"
               value={availability.maxAppointmentsPerSlot}
-              onChange={(e) => updateMaxCapacity(Number(e.target.value))}
+              onChange={(e) => handleCapacityChange(Number(e.target.value))}
             >
               <option value="1">1 booking per slot (Private VIP consultation)</option>
               <option value="2">2 bookings per slot</option>
@@ -566,6 +666,7 @@ export default function AvailabilityPage() {
               </div>
             )}
 
+            {error && <p role="alert" style={{ color: "#974b2c" }}>{error}</p>}
             <div className="mc-apt-dialog-actions">
               <button
                 type="button"

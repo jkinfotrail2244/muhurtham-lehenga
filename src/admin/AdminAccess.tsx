@@ -1,5 +1,4 @@
-
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { FormEvent } from "react";
 
 import {
@@ -22,11 +21,13 @@ import {
 } from "lucide-react";
 
 import AdminApp from "./AdminApp";
+
 import "./admin-access.css";
 
-/* =========================================
-   ADMIN AUTHENTICATION CONFIGURATION
-========================================= */
+/* ==========================================================
+   ADMIN SESSION CONFIGURATION
+   Development authentication only
+========================================================== */
 
 const SESSION_KEY = "muhurtham.mock-admin-session";
 
@@ -36,9 +37,9 @@ const EMAIL = "admin@muhurtham.com";
 
 const PASSWORD = "Muhurtham@123";
 
-/* =========================================
-   READ EXISTING SESSION
-========================================= */
+/* ==========================================================
+   SESSION HELPERS
+========================================================== */
 
 function readSession(): boolean {
   try {
@@ -51,67 +52,140 @@ function readSession(): boolean {
   }
 }
 
-/* =========================================
-   SAFE ADMIN REDIRECT
-========================================= */
-
 function safePath(value: unknown): string {
-  return typeof value === "string" &&
-    (value === "/admin" || value.startsWith("/admin/")) &&
-    !/^\/admin\/login(?:[/?#]|$)/i.test(value)
-    ? value
-    : "/admin";
+  if (
+    typeof value !== "string" ||
+    !(value === "/admin" || value.startsWith("/admin/")) ||
+    /^\/admin\/login(?:[/?#]|$)/i.test(value) ||
+    /\\/.test(value)
+  ) {
+    return "/admin";
+  }
+
+  return value;
 }
 
-/* =========================================
-   BOTANICAL DECORATION
-========================================= */
+/* ==========================================================
+   MUHURTHAM BRAND LOGO
+========================================================== */
 
-function Botanical({
-  className,
-}: {
-  className: string;
-}) {
+function BrandLogo() {
+  return (
+    <Link
+      className="ml-logo"
+      to="/en"
+      aria-label="Muhurtham Collection — Home"
+    >
+      <span className="ml-logo-name">
+        MUHURTHAM
+      </span>
+
+      <span className="ml-logo-script">
+        Collection
+      </span>
+
+      <span className="ml-logo-est">
+        <span aria-hidden="true" />
+
+        <span>EST. 2020</span>
+
+        <span aria-hidden="true" />
+      </span>
+    </Link>
+  );
+}
+
+/* ==========================================================
+   LOTUS DECORATION
+========================================================== */
+
+function Lotus() {
   return (
     <svg
-      className={className}
-      viewBox="0 0 200 360"
+      viewBox="0 0 40 36"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.1"
+      strokeWidth="1.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d="M98 355C130 281 65 210 109 133C132 92 109 40 125 8" />
+      <path d="M20 30C12 23 13 13 20 4C27 13 28 23 20 30Z" />
 
-      {[
-        { x: 106, y: 65, rotation: -38 },
-        { x: 112, y: 112, rotation: 55 },
-        { x: 95, y: 155, rotation: -55 },
-        { x: 91, y: 198, rotation: 48 },
-        { x: 99, y: 240, rotation: -48 },
-        { x: 109, y: 283, rotation: 58 },
-        { x: 106, y: 325, rotation: -55 },
-      ].map(({ x, y, rotation }, index) => (
-        <g
-          key={index}
-          transform={`translate(${x} ${y}) rotate(${rotation})`}
-        >
-          <path d="M0 0C-30-14-37-42-31-65C-4-47 10-23 0 0Z" />
+      <path d="M20 30C7 27 5 17 6 11C16 13 20 20 20 30Z" />
 
-          <path d="M0 0L-31-65M-8-17L-24-24M-14-29L-30-37M-20-42L-33-48M-8-17L-5-34M-14-29L-13-46" />
-        </g>
-      ))}
+      <path d="M20 30C33 27 35 17 34 11C24 13 20 20 20 30Z" />
 
-      <path d="M110 135C139 120 157 101 164 77M96 221C64 210 40 185 30 164" />
+      <path d="M20 30C10 34 4 28 1 22C10 20 17 24 20 30Z" />
 
-      <path d="M164 77C144 76 138 60 146 42C166 48 174 62 164 77ZM30 164C12 160 7 142 13 127C32 132 39 149 30 164Z" />
+      <path d="M20 30C30 34 36 28 39 22C30 20 23 24 20 30Z" />
     </svg>
   );
 }
 
-/* =========================================
+/* ==========================================================
+   BRAND IMAGE
+   Preserve the existing PNG and curved layout
+========================================================== */
+
+function BrandImage() {
+  const clipId = useId();
+  const gradientId = useId();
+
+  return (
+    <svg
+      className="ml-photo"
+      viewBox="0 0 950 941"
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden="true"
+    >
+      <defs>
+        <clipPath id={clipId}>
+          <path d="M790 0C565 190 490 460 610 941H950V0Z" />
+        </clipPath>
+
+        <linearGradient
+          id={gradientId}
+          x1="0"
+          y1="0"
+          x2="1"
+          y2="1"
+        >
+          <stop stopColor="#87623E" />
+
+          <stop
+            offset="0.45"
+            stopColor="#E5CEAC"
+          />
+
+          <stop
+            offset="1"
+            stopColor="#BD9866"
+          />
+        </linearGradient>
+      </defs>
+
+      <image
+        href="/admin/login-reference.png"
+        width="1672"
+        height="941"
+        preserveAspectRatio="xMidYMid slice"
+        clipPath={`url(#${clipId})`}
+      />
+
+      <path
+        d="M790 0C565 190 490 460 610 941"
+        fill="none"
+        stroke={`url(#${gradientId})`}
+        strokeWidth="7"
+      />
+    </svg>
+  );
+}
+
+/* ==========================================================
    LEFT BRAND PANEL
-========================================= */
+========================================================== */
 
 function BrandPanel() {
   return (
@@ -119,84 +193,10 @@ function BrandPanel() {
       className="ml-brand-panel"
       aria-label="Muhurtham Collection"
     >
-      {/* =====================================
-          BRIDAL BACKGROUND IMAGE
-      ===================================== */}
-
-      <svg
-        className="ml-photo"
-        viewBox="0 0 950 941"
-        preserveAspectRatio="xMidYMid slice"
-        aria-hidden="true"
-      >
-        <defs>
-          <clipPath id="ml-photo-clip">
-            <path d="M790 0C565 190 490 460 610 941H950V0Z" />
-          </clipPath>
-
-          <linearGradient
-            id="ml-gold"
-            x1="0"
-            y1="0"
-            x2="1"
-            y2="1"
-          >
-            <stop stopColor="#9b773c" />
-
-            <stop offset=".45" stopColor="#f2d49a" />
-
-            <stop offset="1" stopColor="#a67d3f" />
-          </linearGradient>
-        </defs>
-
-        <image
-          href="/admin/login-reference.png"
-          width="1672"
-          height="941"
-          preserveAspectRatio="none"
-          clipPath="url(#ml-photo-clip)"
-        />
-
-        <path
-          d="M790 0C565 190 490 460 610 941"
-          fill="none"
-          stroke="url(#ml-gold)"
-          strokeWidth="7"
-        />
-      </svg>
-
-      {/* =====================================
-          BOTANICAL DECORATIONS
-      ===================================== */}
-
-      <Botanical className="ml-botanical ml-botanical-top" />
-
-      <Botanical className="ml-botanical ml-botanical-curve" />
-
-      <Botanical className="ml-botanical ml-botanical-bottom" />
-
-      {/* =====================================
-          COMPANY INFORMATION
-      ===================================== */}
+      <BrandImage />
 
       <div className="ml-brand-content">
-        {/* LOGO */}
-
-        <Link className="ml-logo" to="/en">
-          <span className="ml-monogram">
-            M
-          </span>
-
-          <span>
-            MUHURTHAM
-
-            <small>COLLECTION</small>
-          </span>
-        </Link>
-
-        {/* =====================================
-            BRAND STORY
-        ===================================== */}
+        <BrandLogo />
 
         <div className="ml-story">
           <p className="ml-eyebrow">
@@ -210,27 +210,25 @@ function BrandPanel() {
             <br />
             Thoughtfully
             <br />
+
             <span>managed.</span>
           </h1>
 
-          <span className="ml-gold-rule" />
+          <span
+            className="ml-gold-rule"
+            aria-hidden="true"
+          />
 
           <p className="ml-story-description">
-            One place to manage your products,
-            <br />
-            offers, and showroom appointments.
+            One place to manage your collections,
+            website content, offers and showroom
+            appointments.
           </p>
 
-          {/* =================================
-              ADMIN FEATURES
-          ================================= */}
-
           <div className="ml-features">
-            {/* PRODUCTS */}
-
             <div>
               <span className="ml-feature-icon">
-                <Package />
+                <Package aria-hidden="true" />
               </span>
 
               <p>
@@ -240,25 +238,21 @@ function BrandPanel() {
               </p>
             </div>
 
-            {/* APPOINTMENTS */}
-
             <div>
               <span className="ml-feature-icon">
-                <CalendarDays />
+                <CalendarDays aria-hidden="true" />
               </span>
 
               <p>
-                Handle
+                Manage
                 <br />
                 Appointments
               </p>
             </div>
 
-            {/* OFFERS */}
-
             <div>
               <span className="ml-feature-icon">
-                <Tag />
+                <Tag aria-hidden="true" />
               </span>
 
               <p>
@@ -269,20 +263,14 @@ function BrandPanel() {
             </div>
           </div>
         </div>
-
-        {/* BRAND FOOTER */}
-
-        <p className="ml-brand-footer">
-          Muhurtham Collection · Showroom management
-        </p>
       </div>
     </section>
   );
 }
 
-/* =========================================
-   LOGIN PROPS
-========================================= */
+/* ==========================================================
+   LOGIN TYPES
+========================================================== */
 
 type LoginProps = {
   onLogin: (
@@ -292,13 +280,11 @@ type LoginProps = {
   ) => string | null;
 };
 
-/* =========================================
-   LOGIN COMPONENT
-========================================= */
+/* ==========================================================
+   LOGIN PAGE
+========================================================== */
 
-function Login({
-  onLogin,
-}: LoginProps) {
+function Login({ onLogin }: LoginProps) {
   const [email, setEmail] = useState("");
 
   const [password, setPassword] = useState("");
@@ -308,10 +294,6 @@ function Login({
   const [visible, setVisible] = useState(false);
 
   const [message, setMessage] = useState("");
-
-  /* =====================================
-     FORM SUBMISSION
-  ===================================== */
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -323,32 +305,33 @@ function Login({
 
   return (
     <main className="ml-login">
-      {/* LEFT BRAND PANEL */}
-
       <BrandPanel />
-
-      {/* =====================================
-          RIGHT LOGIN PANEL
-      ===================================== */}
 
       <section
         className="ml-form-panel"
         aria-labelledby="ml-title"
       >
-        <Botanical className="ml-botanical ml-botanical-right" />
-
         <div className="ml-card">
-          {/* =================================
-              LOCK ICON
-          ================================= */}
 
-          <div className="ml-lock-icon">
-            <LockKeyhole aria-hidden="true" />
+          {/* Lock icon */}
+
+          <div className="ml-lock-wrapper">
+            <span
+              className="ml-lock-line"
+              aria-hidden="true"
+            />
+
+            <div className="ml-lock-icon">
+              <LockKeyhole aria-hidden="true" />
+            </div>
+
+            <span
+              className="ml-lock-line"
+              aria-hidden="true"
+            />
           </div>
 
-          {/* =================================
-              LOGIN HEADING
-          ================================= */}
+          {/* Heading */}
 
           <p className="ml-eyebrow">
             ADMIN ACCESS
@@ -362,12 +345,24 @@ function Login({
             Sign in to your Muhurtham Collection dashboard.
           </p>
 
-          {/* =================================
-              LOGIN FORM
-          ================================= */}
+          {/* Gold lotus divider */}
+
+          <div
+            className="ml-lotus-divider"
+            aria-hidden="true"
+          >
+            <span />
+
+            <Lotus />
+
+            <span />
+          </div>
+
+          {/* Login form */}
 
           <form onSubmit={submit}>
-            {/* EMAIL */}
+
+            {/* Email address */}
 
             <div className="ml-field">
               <label htmlFor="ml-email">
@@ -375,10 +370,9 @@ function Login({
               </label>
 
               <div className="ml-input">
-                <Mail
-                  className="ml-input-icon"
-                  aria-hidden="true"
-                />
+                <span className="ml-input-icon">
+                  <Mail aria-hidden="true" />
+                </span>
 
                 <input
                   id="ml-email"
@@ -397,7 +391,7 @@ function Login({
               </div>
             </div>
 
-            {/* PASSWORD */}
+            {/* Password */}
 
             <div className="ml-field">
               <label htmlFor="ml-password">
@@ -405,10 +399,9 @@ function Login({
               </label>
 
               <div className="ml-input">
-                <LockKeyhole
-                  className="ml-input-icon"
-                  aria-hidden="true"
-                />
+                <span className="ml-input-icon">
+                  <LockKeyhole aria-hidden="true" />
+                </span>
 
                 <input
                   id="ml-password"
@@ -424,8 +417,6 @@ function Login({
                   }}
                 />
 
-                {/* PASSWORD VISIBILITY */}
-
                 <button
                   type="button"
                   className="ml-eye"
@@ -436,21 +427,21 @@ function Login({
                   }
                   aria-pressed={visible}
                   onClick={() =>
-                    setVisible((value) => !value)
+                    setVisible((previous) => !previous)
                   }
                 >
-                  {visible ? <EyeOff /> : <Eye />}
+                  {visible ? (
+                    <Eye aria-hidden="true" />
+                  ) : (
+                    <EyeOff aria-hidden="true" />
+                  )}
                 </button>
               </div>
             </div>
 
-            {/* =================================
-                LOGIN OPTIONS
-            ================================= */}
+            {/* Remember me and password reset */}
 
             <div className="ml-options">
-              {/* REMEMBER ME */}
-
               <label className="ml-remember">
                 <input
                   type="checkbox"
@@ -460,69 +451,82 @@ function Login({
                   }
                 />
 
-                Keep me signed in
+                <span>Keep me signed in</span>
               </label>
-
-              {/* FORGOT PASSWORD */}
 
               <button
                 className="ml-forgot"
                 type="button"
                 onClick={() =>
                   setMessage(
-                    "Password reset is not available yet. It will be enabled after backend integration.",
+                    "Password reset is currently unavailable. Please contact the administrator.",
                   )
                 }
               >
-                Forgot password?
+                
               </button>
             </div>
 
-            {/* =================================
-                VALIDATION MESSAGE
-            ================================= */}
+            {/* Login message */}
 
             {message && (
               <p
                 className="ml-message"
                 role="alert"
+                aria-live="polite"
               >
                 {message}
               </p>
             )}
 
-            {/* =================================
-                SIGN IN BUTTON
-            ================================= */}
+            {/* Login button */}
 
             <button
               className="ml-submit"
               type="submit"
             >
-              Sign in to dashboard
+              <span
+                className="ml-submit-ribbon"
+                aria-hidden="true"
+              />
+
+              <span
+                className="ml-submit-shine"
+                aria-hidden="true"
+              />
+
+              <span className="ml-submit-label">
+                Sign in to dashboard
+              </span>
 
               <ArrowRight
-                size={18}
+                size={20}
                 aria-hidden="true"
               />
             </button>
           </form>
 
-          {/* =================================
-              BACK TO WEBSITE
-          ================================= */}
+          {/* Back to website */}
 
           <div className="ml-back">
+            <span
+              className="ml-back-line"
+              aria-hidden="true"
+            />
+
             <Link to="/en">
               <ArrowLeft
                 size={17}
                 aria-hidden="true"
               />
 
-              Back to website
+              <span>Back to website</span>
             </Link>
 
-            <span />
+            <span
+              className="ml-back-line"
+              aria-hidden="true"
+            />
           </div>
         </div>
       </section>
@@ -530,40 +534,22 @@ function Login({
   );
 }
 
-/* =========================================
-   ADMIN ACCESS COMPONENT
-========================================= */
+/* ==========================================================
+   ADMIN ACCESS
+========================================================== */
 
 export default function AdminAccess() {
-  /* =====================================
-     SESSION STATE
-  ===================================== */
-
-  const [
-    authenticated,
-    setAuthenticated,
-  ] = useState(readSession);
-
-  /* =====================================
-     ROUTER
-  ===================================== */
+  const [authenticated, setAuthenticated] =
+    useState(readSession);
 
   const location = useLocation();
 
   const navigate = useNavigate();
 
-  /* =====================================
-     DETECT LOGIN PAGE
-  ===================================== */
-
   const isLogin =
     location.pathname
       .replace(/\/+$/, "")
       .toLowerCase() === "/admin/login";
-
-  /* =====================================
-     RESTORE ORIGINAL DESTINATION
-  ===================================== */
 
   const state = location.state as {
     from?: unknown;
@@ -571,25 +557,21 @@ export default function AdminAccess() {
 
   const returnPath = safePath(state?.from);
 
-  /* =====================================
-     ADMIN LOGIN
-  ===================================== */
+  /* ========================================================
+     LOGIN
+  ======================================================== */
 
   function login(
     email: string,
     password: string,
     remember: boolean,
   ): string | null {
-    /* VALIDATE LOGIN */
-
     if (
       email.trim().toLowerCase() !== EMAIL ||
       password !== PASSWORD
     ) {
       return "Incorrect email or password. Please try again.";
     }
-
-    /* SAVE SESSION */
 
     try {
       sessionStorage.removeItem(SESSION_KEY);
@@ -600,8 +582,7 @@ export default function AdminAccess() {
         localStorage.setItem(
           REMEMBER_KEY,
           String(
-            Date.now() +
-              7 * 24 * 60 * 60 * 1000,
+            Date.now() + 7 * 24 * 60 * 60 * 1000,
           ),
         );
       } else {
@@ -614,8 +595,6 @@ export default function AdminAccess() {
       return "Browser storage is unavailable. Enable it and try again.";
     }
 
-    /* AUTHENTICATED */
-
     setAuthenticated(true);
 
     navigate(returnPath, {
@@ -625,13 +604,11 @@ export default function AdminAccess() {
     return null;
   }
 
-  /* =====================================
-     ADMIN LOGOUT
-  ===================================== */
+  /* ========================================================
+     LOGOUT
+  ======================================================== */
 
   function logout() {
-    /* REMOVE SESSION */
-
     try {
       sessionStorage.removeItem(SESSION_KEY);
 
@@ -640,11 +617,7 @@ export default function AdminAccess() {
       // Clear the current in-memory session below.
     }
 
-    /* CLEAR AUTHENTICATION */
-
     setAuthenticated(false);
-
-    /* REDIRECT TO LOGIN */
 
     navigate("/admin/login", {
       replace: true,
@@ -652,9 +625,9 @@ export default function AdminAccess() {
     });
   }
 
-  /* =====================================
-     NOT AUTHENTICATED
-  ===================================== */
+  /* ========================================================
+     PROTECTED ADMIN ROUTES
+  ======================================================== */
 
   if (!authenticated) {
     return isLogin ? (
@@ -673,10 +646,6 @@ export default function AdminAccess() {
     );
   }
 
-  /* =====================================
-     AUTHENTICATED USER ON LOGIN PAGE
-  ===================================== */
-
   if (isLogin) {
     return (
       <Navigate
@@ -686,13 +655,9 @@ export default function AdminAccess() {
     );
   }
 
-  /* =====================================
-     AUTHENTICATED ADMIN DASHBOARD
-
-     - NO DEMO SESSION BAR
-     - NO DUPLICATE LOGOUT BUTTON
-     - SIDEBAR LOGOUT HANDLED BY AdminApp
-  ===================================== */
+  /* ========================================================
+     ADMIN DASHBOARD
+  ======================================================== */
 
   return (
     <div className="mc-admin-access">

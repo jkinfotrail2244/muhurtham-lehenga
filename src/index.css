@@ -1,536 +1,1095 @@
 @import url("https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500;6..96,600&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Manrope:wght@300;400;500;600;700&display=swap");
 
+@import url("https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Pinyon+Script&display=swap");
+
 @import "tailwindcss";
 
 /* =========================================================
-   MUHURTHAM — GLOBAL LUXURY DESIGN SYSTEM
-   Light Ivory + White + Warm Beige + Refined Brown
-   ========================================================= */
+   MUHURTHAM COLLECTION
+   GLOBAL LUXURY DESIGN SYSTEM
+
+   Champagne Ivory
+   Warm Porcelain
+   Soft Champagne
+   Antique Gold
+   Deep Chocolate Brown
+========================================================= */
 
 @theme {
-  /* ---------- Brand Colors ---------- */
+  /* =======================================================
+     PRIMARY BRAND COLOURS
+  ======================================================= */
 
-  --color-ivory: #faf8f4;
-  --color-ivory-deep: #f5f0e9;
+  --color-ivory: #faf2ea;
 
-  --color-warm-white: #ffffff;
-  --color-soft-white: #fdfcf9;
+  --color-ivory-deep: #f3e8dc;
 
-  --color-beige: #efe7dc;
-  --color-beige-light: #f6f1e9;
-  --color-beige-dark: #ded1c2;
+  /* Warm porcelain instead of pure white */
 
-  --color-brown: #6b4a36;
-  --color-brown-light: #92745d;
-  --color-brown-muted: #a88f79;
-  --color-brown-dark: #3e2a20;
-  --color-brown-deep: #2c1e17;
+  --color-white: #fff7ef;
 
-  --color-taupe: #cdbfaf;
-  --color-taupe-light: #ded5ca;
+  --color-warm-white: #fff7ef;
 
-  --color-ink: #2c211b;
-  --color-ink-soft: #493a30;
-  --color-muted: #78685b;
+  --color-soft-white: #fcf5ee;
 
-  --color-border: #d9cdbf;
-  --color-border-light: #e8dfd5;
+  /* =======================================================
+     CHAMPAGNE AND BEIGE
+  ======================================================= */
 
-  /* ---------- Typography ---------- */
+  --color-beige: #e8dacc;
+
+  --color-beige-light: #f3e8dc;
+
+  --color-beige-dark: #d8c5b3;
+
+  --color-champagne: #efe1d1;
+
+  --color-sand: #e8dacc;
+
+  /* =======================================================
+     BROWN COLOURS
+  ======================================================= */
+
+  --color-brown: #503322;
+
+  --color-brown-light: #79563d;
+
+  --color-brown-muted: #a48a70;
+
+  --color-brown-dark: #382217;
+
+  --color-brown-deep: #2d1b11;
+
+  --color-chocolate: #2d1b11;
+
+  --color-espresso: #241810;
+
+  /* =======================================================
+     GOLD ACCENTS
+  ======================================================= */
+
+  --color-gold: #b79561;
+
+  --color-gold-light: #d6b88e;
+
+  --color-gold-dark: #947044;
+
+  --color-antique-gold: #947044;
+
+  /* =======================================================
+     TAUPE
+  ======================================================= */
+
+  --color-taupe: #cbb6a2;
+
+  --color-taupe-light: #dfd0c1;
+
+  /* =======================================================
+     TEXT COLOURS
+  ======================================================= */
+
+  --color-ink: #241810;
+
+  --color-ink-soft: #493326;
+
+  --color-muted: #705a49;
+
+  /* =======================================================
+     BORDER COLOURS
+  ======================================================= */
+
+  --color-border: #d7c6b5;
+
+  --color-border-light: #e6d8cb;
+
+  /* =======================================================
+     TYPOGRAPHY
+  ======================================================= */
 
   --font-display: "Bodoni Moda", serif;
+
   --font-serif: "EB Garamond", serif;
+
   --font-sans: "Manrope", sans-serif;
+
+  --font-brand: "Cinzel", serif;
+
+  --font-script: "Bickham Script Pro", "Pinyon Script", cursive;
 }
 
-
 /* =========================================================
-   ROOT
-   ========================================================= */
+   ROOT DESIGN VARIABLES
+========================================================= */
 
 :root {
+  color-scheme: light;
+
   font-family: "Manrope", sans-serif;
 
-  color: #2c211b;
-  background-color: #faf8f4;
+  color: #241810;
+
+  background-color: #faf2ea;
 
   font-synthesis: none;
+
   text-rendering: optimizeLegibility;
 
   -webkit-font-smoothing: antialiased;
+
   -moz-osx-font-smoothing: grayscale;
 
-  --muh-ivory: #faf8f4;
-  --muh-ivory-deep: #f5f0e9;
+  /* Primary surfaces */
 
-  --muh-white: #ffffff;
-  --muh-soft-white: #fdfcf9;
+  --muh-ivory: #faf2ea;
 
-  --muh-beige: #efe7dc;
-  --muh-beige-light: #f6f1e9;
-  --muh-beige-dark: #ded1c2;
+  --muh-ivory-deep: #f3e8dc;
 
-  --muh-brown: #6b4a36;
-  --muh-brown-light: #92745d;
-  --muh-brown-muted: #a88f79;
-  --muh-brown-dark: #3e2a20;
-  --muh-brown-deep: #2c1e17;
+  --muh-white: #fff7ef;
 
-  --muh-ink: #2c211b;
-  --muh-ink-soft: #493a30;
-  --muh-muted: #78685b;
+  --muh-soft-white: #fcf5ee;
 
-  --muh-border: #d9cdbf;
-  --muh-border-light: #e8dfd5;
+  /* Secondary surfaces */
+
+  --muh-beige: #e8dacc;
+
+  --muh-beige-light: #f3e8dc;
+
+  --muh-beige-dark: #d8c5b3;
+
+  --muh-champagne: #efe1d1;
+
+  --muh-sand: #e8dacc;
+
+  /* Brown */
+
+  --muh-brown: #503322;
+
+  --muh-brown-light: #79563d;
+
+  --muh-brown-muted: #a48a70;
+
+  --muh-brown-dark: #382217;
+
+  --muh-brown-deep: #2d1b11;
+
+  --muh-chocolate: #2d1b11;
+
+  /* Gold */
+
+  --muh-gold: #b79561;
+
+  --muh-gold-light: #d6b88e;
+
+  --muh-gold-dark: #947044;
+
+  /* Taupe */
+
+  --muh-taupe: #cbb6a2;
+
+  --muh-taupe-light: #dfd0c1;
+
+  /* Text */
+
+  --muh-ink: #241810;
+
+  --muh-ink-soft: #493326;
+
+  --muh-muted: #705a49;
+
+  /* Borders */
+
+  --muh-border: #d7c6b5;
+
+  --muh-border-light: #e6d8cb;
+
+  /* Shadows */
+
+  --muh-shadow-soft:
+    0 10px 30px rgba(45, 27, 17, 0.06);
+
+  --muh-shadow-medium:
+    0 15px 40px rgba(45, 27, 17, 0.1);
+
+  --muh-shadow-dropdown:
+    0 12px 30px rgba(45, 27, 17, 0.12);
 }
-
 
 /* =========================================================
-   GLOBAL RESET
-   ========================================================= */
+   GLOBAL BASE STYLES
+========================================================= */
 
-* {
-  box-sizing: border-box;
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    scroll-behavior: smooth;
+
+    background-color: var(--muh-ivory);
+  }
+
+  body {
+    margin: 0;
+
+    min-width: 320px;
+
+    min-height: 100vh;
+
+    background-color: var(--muh-ivory);
+
+    color: var(--muh-ink);
+
+    font-family: "Manrope", sans-serif;
+
+    line-height: 1.6;
+  }
+
+  #root {
+    min-height: 100vh;
+
+    background-color: var(--muh-ivory);
+  }
+
+  /* =======================================================
+     HEADINGS
+  ======================================================= */
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    margin: 0;
+
+    color: inherit;
+
+    font-family: "Bodoni Moda", serif;
+
+    font-weight: 400;
+
+    letter-spacing: -0.025em;
+
+    text-wrap: balance;
+  }
+
+  /* Paragraphs inherit section colours.
+     Prevents dark text appearing on dark backgrounds. */
+
+  p {
+    color: inherit;
+  }
+
+  /* =======================================================
+     LINKS
+  ======================================================= */
+
+  a {
+    color: inherit;
+
+    text-decoration: none;
+
+    transition:
+      color 300ms ease,
+      opacity 300ms ease;
+  }
+
+  /* =======================================================
+     BUTTONS AND FORM ELEMENTS
+  ======================================================= */
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  input:disabled,
+  textarea:disabled,
+  select:disabled {
+    cursor: not-allowed;
+
+    opacity: 0.6;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: 1px solid var(--muh-gold-dark);
+
+    outline-offset: 4px;
+  }
+
+  /* =======================================================
+     IMAGES
+  ======================================================= */
+
+  img {
+    display: block;
+
+    max-width: 100%;
+  }
+
+  img,
+  picture {
+    user-select: none;
+  }
+
+  /* =======================================================
+     SELECTION
+  ======================================================= */
+
+  ::selection {
+    background-color: var(--muh-brown);
+
+    color: var(--muh-white);
+  }
+
+  /* =======================================================
+     INPUTS AND FORMS
+  ======================================================= */
+
+  input,
+  textarea,
+  select {
+    color: var(--muh-ink);
+
+    background-color: var(--muh-white);
+
+    border: 1px solid var(--muh-border);
+
+    border-radius: 0;
+
+    transition:
+      border-color 250ms ease,
+      background-color 250ms ease,
+      box-shadow 250ms ease;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--muh-muted);
+
+    opacity: 0.8;
+  }
+
+  input:hover,
+  textarea:hover,
+  select:hover {
+    border-color: var(--muh-brown-muted);
+  }
+
+  input:focus,
+  textarea:focus,
+  select:focus {
+    outline: none;
+
+    border-color: var(--muh-gold);
+
+    background-color: var(--muh-soft-white);
+
+    box-shadow:
+      0 0 0 3px rgba(183, 149, 97, 0.1);
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--muh-brown-dark);
+  }
+
+  select option {
+    background-color: var(--muh-white);
+
+    color: var(--muh-ink);
+  }
+
+  /* Autofill background correction */
+
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--muh-ink);
+
+    -webkit-box-shadow:
+      0 0 0 1000px var(--muh-white) inset;
+
+    caret-color: var(--muh-ink);
+  }
+
+  /* =======================================================
+     HORIZONTAL DIVIDER
+  ======================================================= */
+
+  hr {
+    border: 0;
+
+    border-top: 1px solid var(--muh-border);
+  }
 }
-
-html {
-  scroll-behavior: smooth;
-  background: var(--muh-ivory);
-}
-
-body {
-  margin: 0;
-  min-width: 320px;
-
-  background:
-    linear-gradient(
-      180deg,
-      var(--muh-ivory) 0%,
-      var(--muh-soft-white) 48%,
-      var(--muh-ivory-deep) 100%
-    );
-
-  color: var(--muh-ink);
-
-  font-family: "Manrope", sans-serif;
-
-  line-height: 1.6;
-
-  overflow-x: hidden;
-}
-
 
 /* =========================================================
-   TEXT
-   ========================================================= */
+   GLOBAL TYPOGRAPHY HELPERS
+========================================================= */
 
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  margin: 0;
+@layer components {
+  .display-font {
+    font-family: "Bodoni Moda", serif;
+  }
 
-  color: var(--muh-brown-deep);
+  .serif-font {
+    font-family: "EB Garamond", serif;
+  }
 
-  font-family: "Bodoni Moda", serif;
+  .sans-font {
+    font-family: "Manrope", sans-serif;
+  }
 
-  font-weight: 400;
+  .brand-font {
+    font-family: "Cinzel", serif;
+  }
 
-  letter-spacing: -0.025em;
+  .script-font {
+    font-family:
+      "Bickham Script Pro",
+      "Pinyon Script",
+      cursive;
+  }
 
-  text-wrap: balance;
+  /* =======================================================
+     GLOBAL LUXURY SURFACES
+  ======================================================= */
+
+  .mc-theme {
+    background-color: var(--muh-ivory);
+
+    color: var(--muh-ink);
+  }
+
+  .muh-ivory {
+    background-color: var(--muh-ivory);
+  }
+
+  .muh-white {
+    background-color: var(--muh-white);
+  }
+
+  .muh-soft-white {
+    background-color: var(--muh-soft-white);
+  }
+
+  .muh-beige {
+    background-color: var(--muh-beige);
+  }
+
+  .muh-soft-beige {
+    background-color: var(--muh-beige-light);
+  }
+
+  .muh-champagne {
+    background-color: var(--muh-champagne);
+  }
+
+  .muh-sand {
+    background-color: var(--muh-sand);
+  }
+
+  .muh-brown {
+    background-color: var(--muh-brown);
+
+    color: var(--muh-white);
+  }
+
+  .muh-dark {
+    background-color: var(--muh-brown-dark);
+
+    color: var(--muh-white);
+  }
+
+  .muh-chocolate {
+    background-color: var(--muh-chocolate);
+
+    color: var(--muh-white);
+  }
+
+  /* =======================================================
+     SECTION HELPERS
+  ======================================================= */
+
+  .section-ivory {
+    background-color: var(--muh-ivory);
+  }
+
+  .section-white {
+    background-color: var(--muh-white);
+  }
+
+  .section-beige {
+    background-color: var(--muh-beige-light);
+  }
+
+  .section-champagne {
+    background-color: var(--muh-champagne);
+  }
+
+  .section-deep-brown {
+    background-color: var(--muh-brown-deep);
+
+    color: var(--muh-white);
+  }
+
+  /* =======================================================
+     LUXURY BORDERS
+  ======================================================= */
+
+  .muh-border {
+    border-color: var(--muh-border);
+  }
+
+  .muh-border-light {
+    border-color: var(--muh-border-light);
+  }
+
+  .muh-border-gold {
+    border-color: var(--muh-gold);
+  }
+
+  /* =======================================================
+     PRIMARY BUTTON
+  ======================================================= */
+
+  .muh-btn-primary {
+    display: inline-flex;
+
+    align-items: center;
+
+    justify-content: center;
+
+    gap: 12px;
+
+    min-height: 52px;
+
+    padding: 0 30px;
+
+    background-color: var(--muh-brown-deep);
+
+    color: var(--muh-white);
+
+    border: 1px solid var(--muh-brown-deep);
+
+    border-radius: 0;
+
+    font-family: "Manrope", sans-serif;
+
+    font-size: 12px;
+
+    font-weight: 500;
+
+    letter-spacing: 0.16em;
+
+    text-transform: uppercase;
+
+    transition:
+      background-color 350ms ease,
+      color 350ms ease,
+      border-color 350ms ease,
+      transform 350ms ease;
+  }
+
+  .muh-btn-primary:hover {
+    background-color: var(--muh-brown);
+
+    border-color: var(--muh-brown);
+
+    color: var(--muh-white);
+
+    transform: translateY(-2px);
+  }
+
+  .muh-btn-primary:active {
+    transform: translateY(0);
+  }
+
+  /* =======================================================
+     SECONDARY BUTTON
+  ======================================================= */
+
+  .muh-btn-secondary {
+    display: inline-flex;
+
+    align-items: center;
+
+    justify-content: center;
+
+    gap: 12px;
+
+    min-height: 52px;
+
+    padding: 0 30px;
+
+    background-color: transparent;
+
+    color: var(--muh-brown-dark);
+
+    border: 1px solid var(--muh-gold-dark);
+
+    border-radius: 0;
+
+    font-family: "Manrope", sans-serif;
+
+    font-size: 12px;
+
+    font-weight: 500;
+
+    letter-spacing: 0.16em;
+
+    text-transform: uppercase;
+
+    transition:
+      background-color 350ms ease,
+      color 350ms ease,
+      border-color 350ms ease;
+  }
+
+  .muh-btn-secondary:hover {
+    background-color: var(--muh-beige);
+
+    border-color: var(--muh-brown);
+
+    color: var(--muh-brown-dark);
+  }
+
+  /* =======================================================
+     PREMIUM CARD
+
+     No pure white card backgrounds.
+  ======================================================= */
+
+  .muh-card {
+    background-color: var(--muh-soft-white);
+
+    border: 1px solid var(--muh-border-light);
+
+    border-radius: 0;
+
+    transition:
+      border-color 350ms ease,
+      background-color 350ms ease,
+      transform 350ms ease,
+      box-shadow 350ms ease;
+  }
+
+  .muh-card:hover {
+    border-color: var(--muh-gold);
+
+    background-color: var(--muh-white);
+
+    box-shadow: var(--muh-shadow-soft);
+
+    transform: translateY(-2px);
+  }
+
+  /* =======================================================
+     CUSTOM DROPDOWN SURFACE
+  ======================================================= */
+
+  .muh-dropdown {
+    background-color: var(--muh-soft-white);
+
+    color: var(--muh-ink);
+
+    border: 1px solid var(--muh-gold);
+
+    box-shadow: var(--muh-shadow-dropdown);
+  }
+
+  .muh-dropdown-option {
+    color: var(--muh-ink);
+
+    background-color: transparent;
+
+    transition:
+      background-color 250ms ease,
+      color 250ms ease;
+  }
+
+  .muh-dropdown-option:hover,
+  .muh-dropdown-option[aria-selected="true"] {
+    background-color: var(--muh-beige);
+
+    color: var(--muh-brown-deep);
+  }
+
+  /* =======================================================
+     DECORATIVE GOLD ELEMENTS
+  ======================================================= */
+
+  .muh-line {
+    width: 60px;
+
+    height: 1px;
+
+    background-color: var(--muh-gold);
+  }
+
+  .muh-line-long {
+    width: 100%;
+
+    height: 1px;
+
+    background-color: var(--muh-border);
+  }
+
+  .muh-diamond {
+    width: 7px;
+
+    height: 7px;
+
+    border: 1px solid var(--muh-gold);
+
+    transform: rotate(45deg);
+  }
 }
-
-p {
-  color: var(--muh-muted);
-}
-
-.display-font {
-  font-family: "Bodoni Moda", serif;
-}
-
-.serif-font {
-  font-family: "EB Garamond", serif;
-}
-
-.sans-font {
-  font-family: "Manrope", sans-serif;
-}
-
 
 /* =========================================================
-   LINKS
-   ========================================================= */
+   EXISTING PAGE COLOUR COMPATIBILITY
 
-a {
-  color: inherit;
-  text-decoration: none;
+   The previously created pages use hardcoded hexadecimal
+   Tailwind background and text classes.
 
-  transition:
-    color 300ms ease,
-    opacity 300ms ease;
+   These compatibility styles map those existing colours
+   to the new MUHURTHAM design system.
+
+   Existing layout, animations and spacing are preserved.
+========================================================= */
+
+@layer utilities {
+  /* =======================================================
+     MAIN IVORY BACKGROUNDS
+  ======================================================= */
+
+  [class~="bg-[#F5EFE3]" i],
+  [class~="bg-[#FAF8F4]" i],
+  [class~="bg-[#F7F1E6]" i],
+  [class~="bg-[#F4EFE4]" i],
+  [class~="bg-[#F5F0E9]" i],
+  [class~="bg-[#F8F2E8]" i],
+  [class~="bg-[#FAF2E8]" i],
+  .bg-ivory {
+    background-color: var(--muh-ivory);
+  }
+
+  /* =======================================================
+     WHITE BACKGROUNDS
+
+     Used by headers, mega menus, cards and form sections.
+  ======================================================= */
+
+  .bg-white,
+  .bg-warm-white,
+  [class~="bg-[#FFFFFF]" i],
+  [class~="bg-[#FFF]" i],
+  [class~="bg-[#FDFCF9]" i],
+  [class~="bg-[#FFFEFC]" i] {
+    background-color: var(--muh-white);
+  }
+
+  .bg-white\/95 {
+    background-color: rgb(255 247 239 / 95%);
+  }
+
+  .bg-white\/90 {
+    background-color: rgb(255 247 239 / 90%);
+  }
+
+  .bg-white\/80 {
+    background-color: rgb(255 247 239 / 80%);
+  }
+
+  /* Important white utility compatibility */
+
+  [class~="bg-white!"],
+  [class~="!bg-white"],
+  [class~="bg-[#FFFFFF]!" i],
+  [class~="!bg-[#FFFFFF]" i] {
+    background-color: var(--muh-white) !important;
+  }
+
+  /* =======================================================
+     CARD AND FORM BACKGROUNDS
+  ======================================================= */
+
+  [class~="bg-[#F9F4EB]" i],
+  [class~="bg-[#FBF7F0]" i],
+  [class~="bg-[#FCF8F2]" i],
+  .bg-soft-white {
+    background-color: var(--muh-soft-white);
+  }
+
+  /* =======================================================
+     SECONDARY CHAMPAGNE BACKGROUNDS
+  ======================================================= */
+
+  [class~="bg-[#EDE0CE]" i],
+  [class~="bg-[#EFE7DC]" i],
+  [class~="bg-[#EAE0D0]" i],
+  [class~="bg-[#F0E4D3]" i],
+  .bg-beige {
+    background-color: var(--muh-beige);
+  }
+
+  [class~="bg-[#F6F1E9]" i],
+  [class~="bg-[#F3EBDF]" i],
+  .bg-beige-light {
+    background-color: var(--muh-beige-light);
+  }
+
+  /* =======================================================
+     IMAGE PLACEHOLDER BACKGROUNDS
+  ======================================================= */
+
+  [class~="bg-[#DCCBB5]" i],
+  [class~="bg-[#DED1C2]" i],
+  [class~="bg-[#D8C9B7]" i],
+  [class~="bg-[#E3D6C2]" i] {
+    background-color: var(--muh-beige-dark);
+  }
+
+  /* =======================================================
+     DEEP CHOCOLATE SECTIONS
+
+     Footer, hero and dark sections.
+  ======================================================= */
+
+  [class~="bg-[#28190F]" i],
+  [class~="bg-[#2C1E17]" i],
+  [class~="bg-[#26190F]" i],
+  [class~="bg-[#2A1B10]" i],
+  [class~="bg-[#302015]" i],
+  .bg-brown-deep {
+    background-color: var(--muh-brown-deep);
+  }
+
+  /* =======================================================
+     BROWN BUTTONS AND ACTIVE STATES
+  ======================================================= */
+
+  [class~="bg-[#49301F]" i],
+  [class~="bg-[#6B4A36]" i],
+  [class~="bg-[#4B3020]" i] {
+    background-color: var(--muh-brown);
+  }
+
+  [class~="bg-[#3E2A20]" i],
+  .bg-brown-dark {
+    background-color: var(--muh-brown-dark);
+  }
+
+  /* =======================================================
+     GOLD ACCENTS
+  ======================================================= */
+
+  [class~="bg-[#BD9866]" i],
+  [class~="bg-[#B89A6B]" i],
+  .bg-gold {
+    background-color: var(--muh-gold);
+  }
+
+  [class~="bg-[#D6B88E]" i] {
+    background-color: var(--muh-gold-light);
+  }
+
+  /* =======================================================
+     PRIMARY TEXT COLOURS
+  ======================================================= */
+
+  [class~="text-[#28190F]" i],
+  [class~="text-[#2C211B]" i],
+  [class~="text-[#2C1E17]" i],
+  .text-ink {
+    color: var(--muh-ink);
+  }
+
+  [class~="text-[#28190F]!" i],
+  [class~="text-[#2C211B]!" i],
+  [class~="text-[#2C1E17]!" i] {
+    color: var(--muh-ink) !important;
+  }
+
+  /* =======================================================
+     SECONDARY TEXT
+  ======================================================= */
+
+  [class~="text-[#604531]" i],
+  [class~="text-[#78685B]" i],
+  [class~="text-[#806B58]" i],
+  .text-muted {
+    color: var(--muh-muted);
+  }
+
+  [class~="text-[#604531]!" i],
+  [class~="text-[#78685B]!" i],
+  [class~="text-[#806B58]!" i] {
+    color: var(--muh-muted) !important;
+  }
+
+  /* =======================================================
+     BROWN TEXT
+  ======================================================= */
+
+  [class~="text-[#49301F]" i],
+  [class~="text-[#3E2A20]" i] {
+    color: var(--muh-brown-dark);
+  }
+
+  [class~="text-[#49301F]!" i],
+  [class~="text-[#3E2A20]!" i] {
+    color: var(--muh-brown-dark) !important;
+  }
+
+  /* =======================================================
+     LIGHT TEXT ON DARK SECTIONS
+  ======================================================= */
+
+  [class~="text-[#F5EFE3]" i],
+  [class~="text-[#FAF8F4]" i] {
+    color: var(--muh-white);
+  }
+
+  [class~="text-[#F5EFE3]!" i],
+  [class~="text-[#FAF8F4]!" i] {
+    color: var(--muh-white) !important;
+  }
+
+  /* =======================================================
+     GOLD TEXT
+  ======================================================= */
+
+  [class~="text-[#87623E]" i],
+  [class~="text-[#92745D]" i] {
+    color: var(--muh-gold-dark);
+  }
+
+  [class~="text-[#87623E]!" i],
+  [class~="text-[#92745D]!" i] {
+    color: var(--muh-gold-dark) !important;
+  }
+
+  [class~="text-[#BD9866]" i] {
+    color: var(--muh-gold);
+  }
+
+  [class~="text-[#D6B88E]" i] {
+    color: var(--muh-gold-light);
+  }
+
+  /* =======================================================
+     BORDER COLOURS
+  ======================================================= */
+
+  [class~="border-[#D8C9B7]" i],
+  [class~="border-[#D9CDBF]" i],
+  [class~="border-[#DECFBD]" i],
+  [class~="border-[#CFC1AF]" i],
+  .border-border {
+    border-color: var(--muh-border);
+  }
+
+  [class~="border-[#E8DFD5]" i],
+  .border-border-light {
+    border-color: var(--muh-border-light);
+  }
+
+  [class~="border-[#BD9866]" i],
+  [class~="border-[#B89A6B]" i] {
+    border-color: var(--muh-gold);
+  }
+
+  [class~="border-[#49301F]" i] {
+    border-color: var(--muh-brown);
+  }
+
+  /* =======================================================
+     HOVER COLOUR COMPATIBILITY
+  ======================================================= */
+
+  [class~="hover:bg-[#EDE0CE]" i]:hover,
+  [class~="hover:bg-[#EFE7DC]" i]:hover {
+    background-color: var(--muh-beige);
+  }
+
+  [class~="hover:bg-[#F5EFE3]" i]:hover {
+    background-color: var(--muh-ivory);
+  }
+
+  [class~="hover:bg-[#87623E]" i]:hover {
+    background-color: var(--muh-brown-light);
+  }
+
+  [class~="hover:border-[#BD9866]" i]:hover {
+    border-color: var(--muh-gold);
+  }
+
+  [class~="hover:text-[#87623E]" i]:hover {
+    color: var(--muh-gold-dark);
+  }
+
+  [class~="hover:text-[#87623E]!" i]:hover {
+    color: var(--muh-gold-dark) !important;
+  }
+
+  [class~="hover:text-[#28190F]!" i]:hover {
+    color: var(--muh-ink) !important;
+  }
 }
-
-a:hover {
-  color: var(--muh-brown);
-}
-
 
 /* =========================================================
-   BUTTONS
-   ========================================================= */
-
-button,
-a,
-input,
-textarea,
-select {
-  font: inherit;
-}
-
-button {
-  cursor: pointer;
-}
-
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible {
-  outline: 1px solid var(--muh-brown);
-  outline-offset: 4px;
-}
-
-
-/* =========================================================
-   IMAGES
-   ========================================================= */
-
-img {
-  display: block;
-  max-width: 100%;
-}
-
-img,
-picture {
-  user-select: none;
-}
-
-
-/* =========================================================
-   SELECTION
-   ========================================================= */
-
-::selection {
-  background: var(--muh-brown);
-  color: var(--muh-white);
-}
-
-
-/* =========================================================
-   GLOBAL LUXURY SURFACES
-   ========================================================= */
-
-.muh-ivory {
-  background-color: var(--muh-ivory);
-}
-
-.muh-white {
-  background-color: var(--muh-white);
-}
-
-.muh-beige {
-  background-color: var(--muh-beige);
-}
-
-.muh-soft-beige {
-  background-color: var(--muh-beige-light);
-}
-
-.muh-brown {
-  background-color: var(--muh-brown);
-  color: var(--muh-white);
-}
-
-.muh-dark {
-  background-color: var(--muh-brown-dark);
-  color: var(--muh-white);
-}
-
-
-/* =========================================================
-   LUXURY BORDERS
-   ========================================================= */
-
-.muh-border {
-  border-color: var(--muh-border);
-}
-
-.muh-border-light {
-  border-color: var(--muh-border-light);
-}
-
-
-/* =========================================================
-   PREMIUM BUTTON SYSTEM
-   ========================================================= */
-
-.muh-btn-primary {
-  display: inline-flex;
-
-  align-items: center;
-  justify-content: center;
-
-  min-height: 52px;
-
-  padding: 0 30px;
-
-  background: var(--muh-brown-dark);
-
-  color: var(--muh-white);
-
-  border: 1px solid var(--muh-brown-dark);
-
-  font-family: "Manrope", sans-serif;
-
-  font-size: 12px;
-
-  font-weight: 500;
-
-  letter-spacing: 0.2em;
-
-  text-transform: uppercase;
-
-  transition:
-    background 350ms ease,
-    color 350ms ease,
-    border-color 350ms ease,
-    transform 350ms ease;
-}
-
-.muh-btn-primary:hover {
-  background: var(--muh-brown);
-
-  border-color: var(--muh-brown);
-
-  transform: translateY(-2px);
-}
-
-
-.muh-btn-secondary {
-  display: inline-flex;
-
-  align-items: center;
-  justify-content: center;
-
-  min-height: 52px;
-
-  padding: 0 30px;
-
-  background: transparent;
-
-  color: var(--muh-brown-dark);
-
-  border: 1px solid var(--muh-brown-muted);
-
-  font-family: "Manrope", sans-serif;
-
-  font-size: 12px;
-
-  font-weight: 500;
-
-  letter-spacing: 0.2em;
-
-  text-transform: uppercase;
-
-  transition:
-    background 350ms ease,
-    color 350ms ease,
-    border-color 350ms ease;
-}
-
-.muh-btn-secondary:hover {
-  background: var(--muh-beige);
-
-  border-color: var(--muh-brown);
-
-  color: var(--muh-brown-dark);
-}
-
-
-/* =========================================================
-   PREMIUM CARD
-   ========================================================= */
-
-.muh-card {
-  background: var(--muh-white);
-
-  border: 1px solid var(--muh-border-light);
-
-  transition:
-    border-color 350ms ease,
-    background 350ms ease,
-    transform 350ms ease,
-    box-shadow 350ms ease;
-}
-
-.muh-card:hover {
-  border-color: var(--muh-border);
-
-  background: var(--muh-soft-white);
-
-  box-shadow: 0 18px 50px rgba(62, 42, 32, 0.07);
-
-  transform: translateY(-2px);
-}
-
-
-/* =========================================================
-   INPUTS / FORMS
-   ========================================================= */
-
-input,
-textarea,
-select {
-  color: var(--muh-ink);
-
-  background-color: var(--muh-white);
-
-  border: 1px solid var(--muh-border);
-
-  border-radius: 0;
-
-  transition:
-    border-color 250ms ease,
-    background-color 250ms ease,
-    box-shadow 250ms ease;
-}
-
-input::placeholder,
-textarea::placeholder {
-  color: var(--muh-brown-muted);
-}
-
-input:hover,
-textarea:hover,
-select:hover {
-  border-color: var(--muh-brown-muted);
-}
-
-input:focus,
-textarea:focus,
-select:focus {
-  outline: none;
-
-  border-color: var(--muh-brown);
-
-  background-color: var(--muh-soft-white);
-
-  box-shadow: 0 0 0 3px rgba(107, 74, 54, 0.06);
-}
-
-
-/* =========================================================
-   SECTION HELPERS
-   ========================================================= */
-
-.section-ivory {
-  background: var(--muh-ivory);
-}
-
-.section-white {
-  background: var(--muh-white);
-}
-
-.section-beige {
-  background: var(--muh-beige-light);
-}
-
-.section-deep-brown {
-  background: var(--muh-brown-dark);
-  color: var(--muh-white);
-}
-
-
-/* =========================================================
-   DECORATIVE LUXURY ELEMENTS
-   ========================================================= */
-
-.muh-line {
-  width: 60px;
-  height: 1px;
-
-  background: var(--muh-brown-muted);
-}
-
-.muh-line-long {
-  width: 100%;
-  height: 1px;
-
-  background: var(--muh-border);
-}
-
-.muh-diamond {
-  width: 7px;
-  height: 7px;
-
-  border: 1px solid var(--muh-brown-muted);
-
-  transform: rotate(45deg);
-}
-
-
-/* =========================================================
-   SCROLLBAR
-   ========================================================= */
+   CUSTOM SCROLLBAR
+========================================================= */
 
 ::-webkit-scrollbar {
   width: 8px;
+
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--muh-ivory);
+  background-color: var(--muh-ivory);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--muh-taupe, #cdbfaf);
-
-  border-radius: 10px;
+  background-color: var(--muh-taupe);
 
   border: 2px solid var(--muh-ivory);
+
+  border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--muh-brown-muted);
+  background-color: var(--muh-brown-muted);
 }
 
-
 /* =========================================================
-   HR
-   ========================================================= */
+   MOBILE RESPONSIVE STYLES
 
-hr {
-  border: 0;
-
-  border-top: 1px solid var(--muh-border);
-}
-
-
-/* =========================================================
-   MOBILE
-   ========================================================= */
+   Use exactly the same warm ivory background
+   on desktop, tablet and mobile.
+========================================================= */
 
 @media (max-width: 768px) {
-  body {
-    background:
-      linear-gradient(
-        180deg,
-        var(--muh-ivory) 0%,
-        var(--muh-soft-white) 60%,
-        var(--muh-ivory-deep) 100%
-      );
+  body,
+  #root {
+    background-color: var(--muh-ivory);
   }
 
   .muh-btn-primary,
@@ -538,14 +1097,14 @@ hr {
     min-height: 48px;
 
     padding-left: 22px;
+
     padding-right: 22px;
   }
 }
 
-
 /* =========================================================
-   REDUCED MOTION
-   ========================================================= */
+   REDUCED MOTION ACCESSIBILITY
+========================================================= */
 
 @media (prefers-reduced-motion: reduce) {
   html {
@@ -556,8 +1115,11 @@ hr {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+
     animation-iteration-count: 1 !important;
+
     transition-duration: 0.01ms !important;
+
     scroll-behavior: auto !important;
   }
 }

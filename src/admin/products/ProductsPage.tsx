@@ -29,11 +29,20 @@ import {
 import {
   readProducts,
   saveProducts,
+  useProducts,
+  getProductCollectionPath,
+  createUniqueProductSlug,
+  getProductSlug,
+  isProductPublished,
+  PRODUCT_COLLECTIONS,
+  productCollectionLabels,
 } from "../services/productService";
 
-import type { Product } from "../services/productService";
+import type { Product, ProductCollection } from "../services/productService";
 
 import "./products.css";
+import "./product-update.css";
+import { useCategories, getCategories } from "../services/categoryService";
 
 /* ==========================================
    TYPES
@@ -44,7 +53,9 @@ type ProductDraft = {
   name: string;
   category: string;
   description: string;
-  price: string;
+  collection: ProductCollection;
+  color: string;
+  images: string[];
   stock: string;
   image: string;
   active: boolean;
@@ -60,8 +71,6 @@ type StockFilter =
 type SortOption =
   | "newest"
   | "name"
-  | "price-low"
-  | "price-high"
   | "stock";
 
 type ViewMode = "grid" | "list";
@@ -70,15 +79,10 @@ type ViewMode = "grid" | "list";
    CATEGORIES
 ========================================== */
 
-const CATEGORIES = [
-  "Bridal Wear",
-  "Lehengas",
-  "Sarees",
-  "Sherwanis",
-  "Menswear",
-  "Occasion Wear",
-  "Accessories",
-];
+function configuredOptions(collection: ProductCollection, categories: ReturnType<typeof getCategories>) {
+  return categories.filter(c => c.active && c.collection === productCollectionLabels[collection])
+    .sort((a,b) => a.order - b.order).map(c => c.name);
+}
 
 /* ==========================================
    HELPERS
@@ -88,9 +92,9 @@ function createEmptyDraft(): ProductDraft {
   return {
     sku: "",
     name: "",
-    category: "Bridal Wear",
+    category: configuredOptions("lehengas", getCategories())[0] || "",
     description: "",
-    price: "",
+    collection: "lehengas", color: "", images: [],
     stock: "1",
     image: "",
     active: true,
@@ -106,7 +110,9 @@ function productToDraft(
     name: product.name,
     category: product.category,
     description: product.description,
-    price: String(product.price),
+    collection: getProductCollectionPath(product),
+    color: product.color || "",
+    images: (product.images || []).filter(image => image !== product.image),
     stock: String(product.stock),
     image: product.image,
     active: product.active,
@@ -114,19 +120,10 @@ function productToDraft(
   };
 }
 
-function formatCurrency(value: number): string {
-  return new Intl.NumberFormat("en-LK", {
-    style: "currency",
-    currency: "LKR",
-    maximumFractionDigits: 0,
-  }).format(value);
-}
+
 
 function createProductId(): string {
-  return (
-    `mc-${Date.now().toString(36)}-` +
-    Math.random().toString(36).slice(2, 8)
-  );
+  return crypto.randomUUID();
 }
 
 /* ==========================================
@@ -215,7 +212,7 @@ async function prepareImage(file: File): Promise<string> {
 ========================================== */
 
 function getProductStatus(product: Product) {
-  if (!product.active) {
+  if (!product.active || (product.stock > 0 && !isProductPublished(product))) {
     return { label: "Hidden", className: "hidden" };
   }
 
@@ -260,8 +257,9 @@ function ProductImage({
 ========================================== */
 
 export default function ProductsPage() {
-  const [products, setProducts] =
-    useState<Product[]>(readProducts);
+  const products = useProducts();
+  const categories = useCategories();
+  const [collectionFilter, setCollectionFilter] = useState<ProductCollection | "all">("all");
 
   const [search, setSearch] = useState("");
   const [category, setCategory] =
@@ -316,7 +314,6 @@ export default function ProductsPage() {
       return false;
     }
 
-    setProducts(nextProducts);
     setStorageError("");
     setNotice(message);
 
@@ -331,7 +328,7 @@ export default function ProductsPage() {
     if (!editorOpen) return;
 
     function handleEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !processingImage) {
         setEditorOpen(false);
       }
     }
@@ -343,30 +340,13 @@ export default function ProductsPage() {
         "keydown",
         handleEscape,
       );
-  }, [editorOpen]);
+  }, [editorOpen, processingImage]);
 
   /* ========================================
      SYNC EXTERNAL & MULTI-TAB UPDATES
   ======================================== */
 
-  useEffect(() => {
-    function handleSync() {
-      if (!editorOpen) {
-        setProducts(readProducts());
-      }
-    }
 
-    window.addEventListener("muhurtham-products-updated", handleSync);
-    window.addEventListener("storage", handleSync);
-
-    return () => {
-      window.removeEventListener(
-        "muhurtham-products-updated",
-        handleSync,
-      );
-      window.removeEventListener("storage", handleSync);
-    };
-  }, [editorOpen]);
 
   /* ========================================
      PRODUCT STATS
@@ -377,20 +357,16 @@ export default function ProductsPage() {
       total: products.length,
 
       available: products.filter(
-        (item) => item.active && item.stock > 0,
+        (item) => isProductPublished(item, categories),
       ).length,
 
       outOfStock: products.filter(
         (item) => item.stock === 0,
       ).length,
 
-      catalogueValue: products.reduce(
-        (total, item) =>
-          total + item.price * item.stock,
-        0,
-      ),
+      hidden: products.filter(item => !item.active || (item.stock > 0 && !isProductPublished(item, categories))).length,
     };
-  }, [products]);
+  }, [products, categories]);
 
   /* ========================================
      FILTER AND SORT
@@ -404,6 +380,7 @@ export default function ProductsPage() {
         product.name,
         product.sku,
         product.category,
+        productCollectionLabels[getProductCollectionPath(product)],
         product.description,
       ].some((value) =>
         value.toLowerCase().includes(query),
@@ -416,15 +393,15 @@ export default function ProductsPage() {
       const matchesStatus =
         statusFilter === "all" ||
         (statusFilter === "available" &&
-          product.active &&
-          product.stock > 0) ||
+          isProductPublished(product, categories)) ||
         (statusFilter === "out" &&
           product.stock === 0) ||
         (statusFilter === "hidden" &&
-          !product.active);
+          (!product.active || (product.stock > 0 && !isProductPublished(product, categories))));
 
       return (
         matchesSearch &&
+        (collectionFilter === "all" || getProductCollectionPath(product) === collectionFilter) &&
         matchesCategory &&
         matchesStatus
       );
@@ -434,10 +411,6 @@ export default function ProductsPage() {
       switch (sort) {
         case "name":
           return a.name.localeCompare(b.name);
-        case "price-low":
-          return a.price - b.price;
-        case "price-high":
-          return b.price - a.price;
         case "stock":
           return a.stock - b.stock;
         default:
@@ -449,6 +422,8 @@ export default function ProductsPage() {
     });
   }, [
     products,
+    categories,
+    collectionFilter,
     search,
     category,
     statusFilter,
@@ -458,6 +433,12 @@ export default function ProductsPage() {
   /* ========================================
      UPDATE FORM
   ======================================== */
+
+  const filterCategories = Array.from(new Set([
+    ...categories.filter(c => collectionFilter === "all" || c.collection === productCollectionLabels[collectionFilter]).map(c => c.name),
+    ...products.filter(p => collectionFilter === "all" || getProductCollectionPath(p) === collectionFilter).map(p => p.category),
+  ])).sort();
+  const draftCategories = Array.from(new Set([...configuredOptions(draft.collection, categories), ...(editingId && draft.category ? [draft.category] : [])]));
 
   function updateDraft<K extends keyof ProductDraft>(
     key: K,
@@ -500,22 +481,19 @@ export default function ProductsPage() {
 
   async function handleImageUpload(
     event: ChangeEvent<HTMLInputElement>,
+    gallery = false,
   ) {
     const input = event.currentTarget;
-    const file = input.files?.[0];
-
-    if (!file) return;
+    const files = Array.from(input.files || []);
+    if (!files.length) return;
+    if (gallery && draft.images.length + files.length > 4) { setFormError("Maximum four additional images."); input.value = ""; return; }
 
     setProcessingImage(true);
     setFormError("");
 
     try {
-      const image = await prepareImage(file);
-
-      setDraft((current) => ({
-        ...current,
-        image,
-      }));
+      const images = await Promise.all(files.map(prepareImage));
+      setDraft(current => gallery ? { ...current, images: [...current.images, ...images] } : { ...current, image: images[0] });
     } catch (error) {
       setFormError(
         error instanceof Error
@@ -539,7 +517,7 @@ export default function ProductsPage() {
 
     const name = draft.name.trim();
     const sku = draft.sku.trim().toUpperCase();
-    const price = Number(draft.price);
+    const latest = readProducts();
     const stock = Number(draft.stock);
 
     if (!name || !sku) {
@@ -547,16 +525,11 @@ export default function ProductsPage() {
       return;
     }
 
-    if (
-      draft.price.trim() === "" ||
-      !Number.isFinite(price) ||
-      price <= 0
-    ) {
-      setFormError(
-        "Enter a valid price greater than zero.",
-      );
+    if (!draft.category.trim()) {
+      setFormError("Select a collection category. Add categories in the Categories page if needed.");
       return;
     }
+    if (processingImage) return;
 
     if (
       draft.stock.trim() === "" ||
@@ -569,7 +542,7 @@ export default function ProductsPage() {
       return;
     }
 
-    const duplicate = products.some(
+    const duplicate = latest.some(
       (item) =>
         item.sku.toUpperCase() === sku &&
         item.id !== editingId,
@@ -581,20 +554,29 @@ export default function ProductsPage() {
     }
 
     const previous = editingId
-      ? products.find(
+      ? latest.find(
           (item) => item.id === editingId,
         )
       : undefined;
 
+    if (editingId && !previous) {
+      setFormError("This product was deleted in another tab.");
+      return;
+    }
+    const id = editingId ?? createProductId();
     const product: Product = {
-      id: editingId ?? createProductId(),
+      id,
       sku,
       name,
       category: draft.category,
       description: draft.description.trim(),
-      price,
+      price: previous?.price ?? 0,
+      collection: draft.collection,
+      slug: previous ? getProductSlug(previous) : createUniqueProductSlug(name, latest, id),
+      color: draft.color.trim(),
+      images: [draft.image, ...draft.images].filter(Boolean),
       stock,
-      image: draft.image,
+      image: draft.image || draft.images[0] || "",
       active: draft.active,
       featured: draft.featured,
       createdAt:
@@ -603,10 +585,10 @@ export default function ProductsPage() {
     };
 
     const nextProducts = editingId
-      ? products.map((item) =>
+      ? latest.map((item) =>
           item.id === editingId ? product : item,
         )
-      : [product, ...products];
+      : [product, ...latest];
 
     const saved = commitProducts(
       nextProducts,
@@ -633,7 +615,7 @@ export default function ProductsPage() {
     if (!confirmed) return;
 
     commitProducts(
-      products.filter(
+      readProducts().filter(
         (item) => item.id !== product.id,
       ),
       `"${product.name}" deleted successfully.`,
@@ -645,7 +627,7 @@ export default function ProductsPage() {
   ======================================== */
 
   function toggleProduct(product: Product) {
-    const nextProducts = products.map((item) =>
+    const nextProducts = readProducts().map((item) =>
       item.id === product.id
         ? { ...item, active: !item.active }
         : item,
@@ -669,7 +651,8 @@ export default function ProductsPage() {
         "SKU",
         "Product",
         "Category",
-        "Price LKR",
+        "Collection",
+        "Colour",
         "Stock",
         "Active",
         "Featured",
@@ -679,7 +662,8 @@ export default function ProductsPage() {
         product.sku,
         product.name,
         product.category,
-        String(product.price),
+        productCollectionLabels[getProductCollectionPath(product)],
+        product.color || "",
         String(product.stock),
         product.active ? "Yes" : "No",
         product.featured ? "Yes" : "No",
@@ -692,7 +676,7 @@ export default function ProductsPage() {
         row
           .map(
             (cell) =>
-              `"${String(cell).replace(/"/g, '""')}"`,
+              `"${String(cell).replace(/^[=+@\-\t\r\n]/, match => "'" + match).replace(/"/g, '""')}"`,
           )
           .join(","),
       )
@@ -821,11 +805,11 @@ export default function ProductsPage() {
           <span className="mc-products-stat-icon">
             <Sparkles size={23} />
           </span>
-          <span>Inventory value</span>
+          <span>Hidden products</span>
           <strong className="mc-products-value">
-            {formatCurrency(stats.catalogueValue)}
+            {stats.hidden}
           </strong>
-          <small>Price × stock quantity</small>
+          <small>Not visible in the catalogue</small>
         </div>
       </section>
 
@@ -844,7 +828,7 @@ export default function ProductsPage() {
                 <Flower2 size={16} />
               </h2>
               <p>
-                Manage products, prices,
+                Manage products, collections,
                 images and availability.
               </p>
             </div>
@@ -872,6 +856,14 @@ export default function ProductsPage() {
           </label>
 
           <div className="mc-products-select">
+            <select aria-label="Filter by collection" value={collectionFilter} onChange={event => {
+              setCollectionFilter(event.target.value as ProductCollection | "all"); setCategory("All categories");
+            }}>
+              <option value="all">All collections</option>
+              {PRODUCT_COLLECTIONS.map(value => <option key={value} value={value}>{productCollectionLabels[value]}</option>)}
+            </select><ChevronDown size={15} />
+          </div>
+          <div className="mc-products-select">
             <SlidersHorizontal size={17} />
             <select
               value={category}
@@ -883,7 +875,7 @@ export default function ProductsPage() {
               <option value="All categories">
                 All categories
               </option>
-              {CATEGORIES.map((value) => (
+              {filterCategories.map((value) => (
                 <option key={value} value={value}>
                   {value}
                 </option>
@@ -920,12 +912,6 @@ export default function ProductsPage() {
             >
               <option value="newest">Newest first</option>
               <option value="name">Name A–Z</option>
-              <option value="price-low">
-                Price: Low to high
-              </option>
-              <option value="price-high">
-                Price: High to low
-              </option>
               <option value="stock">Lowest stock</option>
             </select>
             <ChevronDown size={15} />
@@ -986,7 +972,7 @@ export default function ProductsPage() {
 
                     <div className="mc-product-card-body">
                       <span className="mc-product-category">
-                        {product.category}
+                        {productCollectionLabels[getProductCollectionPath(product)]} · {product.category}
                       </span>
 
                       <h3>{product.name}</h3>
@@ -995,9 +981,6 @@ export default function ProductsPage() {
                         {product.sku}
                       </p>
 
-                      <div className="mc-product-price">
-                        {formatCurrency(product.price)}
-                      </div>
 
                       <div className="mc-product-card-meta">
                         <span
@@ -1077,7 +1060,7 @@ export default function ProductsPage() {
                   <tr>
                     <th scope="col">Product</th>
                     <th scope="col">Category</th>
-                    <th scope="col">Price</th>
+                    <th scope="col">Collection</th>
                     <th scope="col">Stock</th>
                     <th scope="col">Status</th>
                     <th scope="col">Actions</th>
@@ -1113,9 +1096,7 @@ export default function ProductsPage() {
 
                         <td>{product.category}</td>
 
-                        <td className="mc-product-table-price">
-                          {formatCurrency(product.price)}
-                        </td>
+                        <td>{productCollectionLabels[getProductCollectionPath(product)]}</td>
 
                         <td>{product.stock}</td>
 
@@ -1205,6 +1186,7 @@ export default function ProductsPage() {
               onClick={() => {
                 setSearch("");
                 setCategory("All categories");
+                setCollectionFilter("all");
                 setStatusFilter("all");
               }}
             >
@@ -1215,8 +1197,7 @@ export default function ProductsPage() {
       </section>
 
       <p className="mc-products-footnote">
-        Product data is saved in this browser
-        for development and preview.
+        Product changes update the storefront in this browser. Shared online storage is required for other devices.
       </p>
 
       {/* ADD / EDIT MODAL */}
@@ -1226,7 +1207,7 @@ export default function ProductsPage() {
           className="mc-product-modal-overlay"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
+            if (!processingImage && event.target === event.currentTarget) {
               setEditorOpen(false);
             }
           }}
@@ -1254,7 +1235,7 @@ export default function ProductsPage() {
                 type="button"
                 className="mc-product-modal-close"
                 aria-label="Close product form"
-                onClick={() => setEditorOpen(false)}
+                disabled={processingImage} onClick={() => setEditorOpen(false)}
               >
                 <X size={21} />
               </button>
@@ -1266,7 +1247,7 @@ export default function ProductsPage() {
 
                 <div className="mc-product-form-image-section">
                   <label className="mc-product-form-label">
-                    Product image
+                    Main product image
                   </label>
 
                   <div className="mc-product-form-image-preview">
@@ -1296,7 +1277,7 @@ export default function ProductsPage() {
                         type="file"
                         accept="image/jpeg,image/png,image/webp"
                         disabled={processingImage}
-                        onChange={handleImageUpload}
+                        onChange={event => handleImageUpload(event)}
                       />
                     </label>
 
@@ -1313,6 +1294,17 @@ export default function ProductsPage() {
                     )}
                   </div>
 
+                  <div className="mc-product-gallery">
+                    {draft.images.map((src, index) => <div key={index}>
+                      <img src={src} alt={`Additional image ${index + 1}`} />
+                      <button type="button" disabled={processingImage} aria-label={`Remove image ${index + 1}`}
+                        onClick={() => updateDraft("images", draft.images.filter((_,i) => i !== index))}><X size={15} /></button>
+                    </div>)}
+                  </div>
+                  <label className="mc-product-upload-button">
+                    <ImagePlus size={16} /> Add gallery images
+                    <input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={processingImage || draft.images.length >= 4} onChange={event => handleImageUpload(event, true)} />
+                  </label>
                   <p className="mc-product-upload-note">
                     JPG, PNG or WebP. Maximum
                     original file size: 5 MB.
@@ -1366,6 +1358,15 @@ export default function ProductsPage() {
                     </div>
 
                     <div className="mc-product-form-field">
+                      <label htmlFor="product-collection">Collection *</label>
+                      <select id="product-collection" value={draft.collection} onChange={event => {
+                        const next = event.target.value as ProductCollection;
+                        setDraft(previous => ({ ...previous, collection: next, category: configuredOptions(next, categories)[0] || "" }));
+                      }}>
+                        {PRODUCT_COLLECTIONS.map(value => <option key={value} value={value}>{productCollectionLabels[value]}</option>)}
+                      </select>
+                    </div>
+                    <div className="mc-product-form-field">
                       <label htmlFor="product-category">
                         Category *
                       </label>
@@ -1380,7 +1381,8 @@ export default function ProductsPage() {
                           )
                         }
                       >
-                        {CATEGORIES.map((value) => (
+                        <option value="" disabled>Select category</option>
+                        {draftCategories.map((value) => (
                           <option
                             key={value}
                             value={value}
@@ -1394,25 +1396,8 @@ export default function ProductsPage() {
 
                   <div className="mc-product-form-row">
                     <div className="mc-product-form-field">
-                      <label htmlFor="product-price">
-                        Price (LKR) *
-                      </label>
-
-                      <input
-                        id="product-price"
-                        type="number"
-                        min="1"
-                        step="0.01"
-                        required
-                        value={draft.price}
-                        placeholder="0.00"
-                        onChange={(event) =>
-                          updateDraft(
-                            "price",
-                            event.target.value,
-                          )
-                        }
-                      />
+                      <label htmlFor="product-color">Colour</label>
+                      <input id="product-color" type="text" value={draft.color} placeholder="e.g. Ivory Gold" maxLength={80} onChange={event => updateDraft("color", event.target.value)} />
                     </div>
 
                     <div className="mc-product-form-field">
@@ -1513,7 +1498,7 @@ export default function ProductsPage() {
                 <button
                   type="button"
                   className="mc-product-cancel"
-                  onClick={() => setEditorOpen(false)}
+                  disabled={processingImage} onClick={() => setEditorOpen(false)}
                 >
                   Cancel
                 </button>

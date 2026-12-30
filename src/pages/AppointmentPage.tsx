@@ -1,16 +1,41 @@
-import { useEffect, useMemo, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import {
-  ArrowLeft,
-  ArrowRight,
-  CalendarDays,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import type {
+  FormEvent,
+  KeyboardEvent,
+  ReactNode,
+} from "react";
+
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+} from "framer-motion";
+
+import {
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Clock3,
-  Check,
+  Search,
+  X,
 } from "lucide-react";
-import { useLocation } from "react-router-dom";
-import { useTranslation } from "react-i18next";
+
+import {
+  getCountries,
+  getCountryCallingCode,
+  parsePhoneNumberFromString,
+} from "libphonenumber-js/max";
+
+import type { CountryCode } from "libphonenumber-js";
+
+import "flag-icons/css/flag-icons.min.css";
 
 import {
   createAppointment,
@@ -25,563 +50,125 @@ import {
   getSlotsForDate,
 } from "../admin/service/availabilityService";
 
-/* ============================================================
-   SUPPORTED LANGUAGES
-============================================================ */
+/* ==========================================================
+   HERO IMAGE
+========================================================== */
 
-const supportedLanguages = [
-  "en",
-  "fr",
-  "de",
-  "it",
-] as const;
+const appointmentHeroImage = "/images/appointment-hero.png";
 
-type SupportedLanguage =
-  (typeof supportedLanguages)[number];
+/* ==========================================================
+   APPOINTMENT SERVICES
+========================================================== */
 
-/* ============================================================
-   SERVICE TYPE
-============================================================ */
-
-type Service = {
-  id: "bridal" | "groom" | "bridal-groom" | "fitting";
-};
-
-/* ============================================================
-   SERVICES
-============================================================ */
-
-const services: Service[] = [
+const services = [
+  {
+    id: "showroom",
+    title: "Showroom Visit",
+    image: "/images/appointment-showroom.png",
+    duration: "30–60 minutes",
+    price: "Complimentary",
+    description:
+      "Explore casual and occasionwear at your own pace. Other visitors may be present. No dedicated personal styling consultation.",
+  },
   {
     id: "bridal",
+    title: "Bridal Appointment",
+    image: "/images/appointment-bridal.png",
+    duration: "60–90 minutes",
+    price: "Complimentary",
+    description:
+      "A dedicated consultation for brides and grooms, with personalised styling advice from the owner of MUHURTHAM.",
   },
   {
-    id: "groom",
+    id: "signature",
+    title: "The MUHURTHAM Signature Bridal Experience",
+    image: "/images/appointment-signature.png",
+    duration: "120–150 minutes",
+    price: "CHF 80 per appointment",
+    description:
+      "Personal bridal styling with your loved ones, champagne, tea, cake and refreshments.",
+    credit:
+      "Fully credited towards your bridal outfit purchase.",
   },
-  {
-    id: "bridal-groom",
-  },
-  {
-    id: "fitting",
-  },
+] as const;
+
+type Service = (typeof services)[number];
+
+type Step = 1 | 2 | 3 | 4;
+
+const steps = [
+  "Appointment",
+  "Date & Time",
+  "Your Details",
+  "Confirmation",
+] as const;
+
+const weekdays = [
+  "Mon",
+  "Tue",
+  "Wed",
+  "Thu",
+  "Fri",
+  "Sat",
+  "Sun",
 ];
 
-/* ============================================================
-   WEEK DAYS
-============================================================ */
-
-const weekDays = [
-  {
-    key: "mon",
-    en: "MON",
-    fr: "LUN",
-    de: "MO",
-    it: "LUN",
-  },
-  {
-    key: "tue",
-    en: "TUE",
-    fr: "MAR",
-    de: "DI",
-    it: "MAR",
-  },
-  {
-    key: "wed",
-    en: "WED",
-    fr: "MER",
-    de: "MI",
-    it: "MER",
-  },
-  {
-    key: "thu",
-    en: "THU",
-    fr: "JEU",
-    de: "DO",
-    it: "GIO",
-  },
-  {
-    key: "fri",
-    en: "FRI",
-    fr: "VEN",
-    de: "FR",
-    it: "VEN",
-  },
-  {
-    key: "sat",
-    en: "SAT",
-    fr: "SAM",
-    de: "SA",
-    it: "SAB",
-  },
-  {
-    key: "sun",
-    en: "SUN",
-    fr: "DIM",
-    de: "SO",
-    it: "DOM",
-  },
+const interests = [
+  "Casual Wear",
+  "Wedding Guestwear",
+  "Bridesmaid Outfits",
+  "Partywear",
+  "Birthday Outfit",
+  "Just Browsing / Inspiration",
+  "Other",
 ];
 
-/* ============================================================
-   TRANSLATION TYPE
-============================================================ */
-
-type TranslationDictionary = {
-  [key: string]: string;
+const initialForm = {
+  firstName: "",
+  lastName: "",
+  email: "",
+  phone: "",
+  phoneCountry: "CH" as CountryCode,
+  styling: "",
+  weddingDate: "",
+  guests: "",
+  message: "",
+  interests: [] as string[],
 };
 
-/* ============================================================
-   COMPLETE APPOINTMENT TRANSLATIONS
-============================================================ */
-
-const appointmentTranslations: Record<
-  SupportedLanguage,
-  TranslationDictionary
-> = {
-  /* ==========================================================
-     ENGLISH
-  ========================================================== */
-
-  en: {
-    "header.eyebrow": "Your Muhurtham",
-    "header.titleLine1": "Book Your",
-    "header.titleLine2": "Visit",
-    "header.subtitle":
-      "Reserve a dedicated time in our showroom.",
-
-    "progress.step": "Step",
-    "progress.of": "of",
-
-    "step1.eyebrow": "Step One",
-    "step1.title": "Select Service",
-
-    "step2.eyebrow": "Step Two",
-    "step2.title": "Select Date & Time",
-
-    "step3.eyebrow": "Step Three",
-    "step3.title": "Your Details",
-
-    "services.bridal.label": "BRIDAL",
-    "services.bridal.title": "Bridal Consultation",
-    "services.bridal.description":
-      "A personalised exploration of our bridal lehenga collections, styling and wedding requirements.",
-
-    "services.groom.label": "GROOM",
-    "services.groom.title": "Groom Consultation",
-    "services.groom.description":
-      "Discover refined sherwanis, ceremonial tailoring and styling options for the modern groom.",
-
-    "services.bridal-groom.label": "BRIDAL & GROOM",
-    "services.bridal-groom.title":
-      "Bridal & Groom Consultation",
-    "services.bridal-groom.description":
-      "A complete consultation for both bride and groom, thoughtfully curated for your celebration.",
-
-    "services.fitting.label": "PRIVATE",
-    "services.fitting.title": "Private Appointment",
-    "services.fitting.description":
-      "Private fitting, alterations and final adjustments for an existing Muhurtham Collection outfit.",
-
-    "calendar.previousMonth": "Previous month",
-    "calendar.nextMonth": "Next month",
-    "calendar.closed": "Closed",
-
-    "calendar.legend.selected": "Selected",
-    "calendar.legend.available": "Available",
-    "calendar.legend.unavailable": "Unavailable",
-
-    "time.available": "Available Times",
-
-    "selection.title": "Your Selection",
-    "selection.selectDate": "Select a date",
-
-    "form.fullName.label": "Full Name",
-    "form.fullName.placeholder": "Enter your full name",
-
-    "form.email.label": "Email Address",
-    "form.email.placeholder": "you@example.com",
-
-    "form.phone.label": "Phone Number",
-    "form.phone.placeholder": "+41 79 930 32 37",
-
-    "form.message.label": "Additional Requirements",
-    "form.message.placeholder":
-      "Tell us anything you'd like us to prepare for your visit...",
-
-    "summary.title": "Appointment Summary",
-    "summary.service": "Service",
-    "summary.date": "Date",
-    "summary.time": "Time",
-
-    "navigation.back": "Back",
-    "navigation.next": "Next Step",
-    "navigation.confirm": "Confirm Booking",
-
-    "image.privateAtelier": "Private Atelier",
-    "image.cardTitleLine1": "The Private",
-    "image.cardTitleLine2": "Atelier",
-    "image.cardDescription":
-      "Experience a curated, one-on-one consultation with our bridal stylists in a serene and luxurious setting.",
-    "image.mobileDescription":
-      "A personalised consultation designed around your celebration.",
-
-    "images.mainAlt":
-      "Muhurtham Collection bridal appointment showroom",
-    "images.mobileAlt":
-      "Muhurtham Collection private bridal consultation",
-
-    "bottom.titleLine1": "Your celebration begins",
-    "bottom.titleLine2": "with a conversation.",
-    "bottom.description":
-      "Visit us at our showroom in Dagmersellen, Switzerland, and discover a thoughtfully curated world of Indian and Tamil bridal elegance.",
-
-    "confirmation.eyebrow": "Appointment Requested",
-    "confirmation.titleLine1": "We look forward",
-    "confirmation.titleLine2": "to welcoming you.",
-    "confirmation.message":
-      "Thank you, {{name}}. Your appointment request has been received. Our team will contact you shortly to confirm your private consultation.",
-  },
-
-  /* ==========================================================
-     FRENCH
-  ========================================================== */
-
-  fr: {
-    "header.eyebrow": "Votre Muhurtham",
-    "header.titleLine1": "Réservez",
-    "header.titleLine2": "votre visite",
-    "header.subtitle":
-      "Réservez un moment privilégié dans notre showroom.",
-
-    "progress.step": "Étape",
-    "progress.of": "sur",
-
-    "step1.eyebrow": "Première étape",
-    "step1.title": "Choisissez un service",
-
-    "step2.eyebrow": "Deuxième étape",
-    "step2.title": "Choisissez la date et l'heure",
-
-    "step3.eyebrow": "Troisième étape",
-    "step3.title": "Vos coordonnées",
-
-    "services.bridal.label": "MARIÉE",
-    "services.bridal.title": "Consultation nuptiale",
-    "services.bridal.description":
-      "Une découverte personnalisée de nos collections de lehengas de mariée, du stylisme et de vos besoins pour le mariage.",
-
-    "services.groom.label": "MARIÉ",
-    "services.groom.title": "Consultation du marié",
-    "services.groom.description":
-      "Découvrez nos sherwanis raffinés, notre confection cérémonielle et nos possibilités de stylisme pour le marié moderne.",
-
-    "services.bridal-groom.label": "MARIÉE & MARIÉ",
-    "services.bridal-groom.title":
-      "Consultation mariée & marié",
-    "services.bridal-groom.description":
-      "Une consultation complète pour la mariée et le marié, pensée avec soin pour votre célébration.",
-
-    "services.fitting.label": "PRIVÉ",
-    "services.fitting.title": "Rendez-vous privé",
-    "services.fitting.description":
-      "Essayage privé, retouches et ajustements finaux pour une tenue existante de la Collection Muhurtham.",
-
-    "calendar.previousMonth": "Mois précédent",
-    "calendar.nextMonth": "Mois suivant",
-    "calendar.closed": "Fermé",
-
-    "calendar.legend.selected": "Sélectionné",
-    "calendar.legend.available": "Disponible",
-    "calendar.legend.unavailable": "Indisponible",
-
-    "time.available": "Horaires disponibles",
-
-    "selection.title": "Votre sélection",
-    "selection.selectDate": "Choisissez une date",
-
-    "form.fullName.label": "Nom complet",
-    "form.fullName.placeholder":
-      "Entrez votre nom complet",
-
-    "form.email.label": "Adresse e-mail",
-    "form.email.placeholder":
-      "vous@exemple.com",
-
-    "form.phone.label": "Numéro de téléphone",
-    "form.phone.placeholder":
-      "+41 79 930 32 37",
-
-    "form.message.label": "Demandes supplémentaires",
-    "form.message.placeholder":
-      "Indiquez-nous tout ce que vous souhaitez que nous préparions pour votre visite...",
-
-    "summary.title": "Résumé du rendez-vous",
-    "summary.service": "Service",
-    "summary.date": "Date",
-    "summary.time": "Heure",
-
-    "navigation.back": "Retour",
-    "navigation.next": "Étape suivante",
-    "navigation.confirm": "Confirmer le rendez-vous",
-
-    "image.privateAtelier": "Atelier privé",
-    "image.cardTitleLine1": "L'Atelier",
-    "image.cardTitleLine2": "Privé",
-    "image.cardDescription":
-      "Profitez d'une consultation personnalisée avec nos stylistes dans un cadre calme et luxueux.",
-    "image.mobileDescription":
-      "Une consultation personnalisée pensée autour de votre célébration.",
-
-    "images.mainAlt":
-      "Showroom de la Collection Muhurtham pour rendez-vous nuptial",
-    "images.mobileAlt":
-      "Consultation nuptiale privée de la Collection Muhurtham",
-
-    "bottom.titleLine1":
-      "Votre célébration commence",
-    "bottom.titleLine2":
-      "par une conversation.",
-    "bottom.description":
-      "Rendez-nous visite dans notre showroom à Dagmersellen, en Suisse, et découvrez un univers soigneusement sélectionné dédié à l'élégance nuptiale indienne et tamoule.",
-
-    "confirmation.eyebrow":
-      "Demande de rendez-vous reçue",
-    "confirmation.titleLine1":
-      "Nous avons hâte",
-    "confirmation.titleLine2":
-      "de vous accueillir.",
-    "confirmation.message":
-      "Merci, {{name}}. Votre demande de rendez-vous a bien été reçue. Notre équipe vous contactera prochainement pour confirmer votre consultation privée.",
-  },
-
-  /* ==========================================================
-     GERMAN
-  ========================================================== */
-
-  de: {
-    "header.eyebrow": "Ihr Muhurtham",
-    "header.titleLine1": "Buchen Sie",
-    "header.titleLine2": "Ihren Besuch",
-    "header.subtitle":
-      "Reservieren Sie eine persönliche Zeit in unserem Showroom.",
-
-    "progress.step": "Schritt",
-    "progress.of": "von",
-
-    "step1.eyebrow": "Erster Schritt",
-    "step1.title": "Service auswählen",
-
-    "step2.eyebrow": "Zweiter Schritt",
-    "step2.title": "Datum & Uhrzeit auswählen",
-
-    "step3.eyebrow": "Dritter Schritt",
-    "step3.title": "Ihre Angaben",
-
-    "services.bridal.label": "BRAUT",
-    "services.bridal.title": "Brautberatung",
-    "services.bridal.description":
-      "Eine persönliche Beratung zu unseren Braut-Lehenga-Kollektionen, Styling-Möglichkeiten und Ihren Wünschen für die Hochzeit.",
-
-    "services.groom.label": "BRÄUTIGAM",
-    "services.groom.title": "Bräutigam-Beratung",
-    "services.groom.description":
-      "Entdecken Sie elegante Sherwanis, festliche Schneiderei und Styling-Möglichkeiten für den modernen Bräutigam.",
-
-    "services.bridal-groom.label": "BRAUT & BRÄUTIGAM",
-    "services.bridal-groom.title":
-      "Beratung für Braut & Bräutigam",
-    "services.bridal-groom.description":
-      "Eine umfassende Beratung für Braut und Bräutigam, sorgfältig auf Ihre Feier abgestimmt.",
-
-    "services.fitting.label": "PRIVAT",
-    "services.fitting.title": "Privater Termin",
-    "services.fitting.description":
-      "Private Anprobe, Änderungen und letzte Anpassungen für ein bestehendes Outfit der Muhurtham Kollektion.",
-
-    "calendar.previousMonth": "Vorheriger Monat",
-    "calendar.nextMonth": "Nächster Monat",
-    "calendar.closed": "Geschlossen",
-
-    "calendar.legend.selected": "Ausgewählt",
-    "calendar.legend.available": "Verfügbar",
-    "calendar.legend.unavailable": "Nicht verfügbar",
-
-    "time.available": "Verfügbare Zeiten",
-
-    "selection.title": "Ihre Auswahl",
-    "selection.selectDate": "Datum auswählen",
-
-    "form.fullName.label": "Vollständiger Name",
-    "form.fullName.placeholder":
-      "Geben Sie Ihren vollständigen Namen ein",
-
-    "form.email.label": "E-Mail-Adresse",
-    "form.email.placeholder":
-      "sie@beispiel.com",
-
-    "form.phone.label": "Telefonnummer",
-    "form.phone.placeholder":
-      "+41 79 930 32 37",
-
-    "form.message.label": "Zusätzliche Wünsche",
-    "form.message.placeholder":
-      "Teilen Sie uns mit, was wir für Ihren Besuch vorbereiten dürfen...",
-
-    "summary.title": "Terminübersicht",
-    "summary.service": "Service",
-    "summary.date": "Datum",
-    "summary.time": "Uhrzeit",
-
-    "navigation.back": "Zurück",
-    "navigation.next": "Nächster Schritt",
-    "navigation.confirm": "Termin bestätigen",
-
-    "image.privateAtelier": "Privates Atelier",
-    "image.cardTitleLine1": "Das Private",
-    "image.cardTitleLine2": "Atelier",
-    "image.cardDescription":
-      "Erleben Sie eine persönliche Beratung mit unseren Brautstylisten in einer ruhigen und luxuriösen Atmosphäre.",
-    "image.mobileDescription":
-      "Eine persönliche Beratung, die ganz auf Ihre Feier abgestimmt ist.",
-
-    "images.mainAlt":
-      "Muhurtham Kollektion Showroom für Brautberatung",
-    "images.mobileAlt":
-      "Private Brautberatung der Muhurtham Kollektion",
-
-    "bottom.titleLine1":
-      "Ihre Feier beginnt",
-    "bottom.titleLine2":
-      "mit einem Gespräch.",
-    "bottom.description":
-      "Besuchen Sie unseren Showroom in Dagmersellen, Schweiz, und entdecken Sie eine sorgfältig kuratierte Welt indischer und tamilischer Brautmode.",
-
-    "confirmation.eyebrow":
-      "Terminanfrage erhalten",
-    "confirmation.titleLine1":
-      "Wir freuen uns darauf,",
-    "confirmation.titleLine2":
-      "Sie willkommen zu heißen.",
-    "confirmation.message":
-      "Vielen Dank, {{name}}. Ihre Terminanfrage wurde erhalten. Unser Team wird sich in Kürze mit Ihnen in Verbindung setzen, um Ihre persönliche Beratung zu bestätigen.",
-  },
-
-  /* ==========================================================
-     ITALIAN
-  ========================================================== */
-
-  it: {
-    "header.eyebrow": "Il vostro Muhurtham",
-    "header.titleLine1": "Prenota",
-    "header.titleLine2": "la vostra visita",
-    "header.subtitle":
-      "Prenotate un momento dedicato nel nostro showroom.",
-
-    "progress.step": "Passo",
-    "progress.of": "di",
-
-    "step1.eyebrow": "Primo passo",
-    "step1.title": "Seleziona il servizio",
-
-    "step2.eyebrow": "Secondo passo",
-    "step2.title": "Seleziona data e ora",
-
-    "step3.eyebrow": "Terzo passo",
-    "step3.title": "I vostri dati",
-
-    "services.bridal.label": "SPOSA",
-    "services.bridal.title": "Consulenza sposa",
-    "services.bridal.description":
-      "Una scoperta personalizzata delle nostre collezioni di lehenga da sposa, dello styling e delle esigenze per il vostro matrimonio.",
-
-    "services.groom.label": "SPOSO",
-    "services.groom.title": "Consulenza sposo",
-    "services.groom.description":
-      "Scoprite sherwani raffinati, sartoria cerimoniale e soluzioni di styling pensate per lo sposo moderno.",
-
-    "services.bridal-groom.label": "SPOSA & SPOSO",
-    "services.bridal-groom.title":
-      "Consulenza sposa e sposo",
-    "services.bridal-groom.description":
-      "Una consulenza completa per sposa e sposo, curata con attenzione per la vostra celebrazione.",
-
-    "services.fitting.label": "PRIVATO",
-    "services.fitting.title": "Appuntamento privato",
-    "services.fitting.description":
-      "Prova privata, modifiche e regolazioni finali per un outfit esistente della Collezione Muhurtham.",
-
-    "calendar.previousMonth": "Mese precedente",
-    "calendar.nextMonth": "Mese successivo",
-    "calendar.closed": "Chiuso",
-
-    "calendar.legend.selected": "Selezionato",
-    "calendar.legend.available": "Disponibile",
-    "calendar.legend.unavailable": "Non disponibile",
-
-    "time.available": "Orari disponibili",
-
-    "selection.title": "La vostra selezione",
-    "selection.selectDate": "Seleziona una data",
-
-    "form.fullName.label": "Nome completo",
-    "form.fullName.placeholder":
-      "Inserite il vostro nome completo",
-
-    "form.email.label": "Indirizzo e-mail",
-    "form.email.placeholder":
-      "voi@esempio.com",
-
-    "form.phone.label": "Numero di telefono",
-    "form.phone.placeholder":
-      "+41 79 930 32 37",
-
-    "form.message.label": "Richieste aggiuntive",
-    "form.message.placeholder":
-      "Indicateci qualsiasi cosa desideriate che prepariamo per la vostra visita...",
-
-    "summary.title": "Riepilogo appuntamento",
-    "summary.service": "Servizio",
-    "summary.date": "Data",
-    "summary.time": "Ora",
-
-    "navigation.back": "Indietro",
-    "navigation.next": "Passo successivo",
-    "navigation.confirm": "Conferma appuntamento",
-
-    "image.privateAtelier": "Atelier privato",
-    "image.cardTitleLine1": "L'Atelier",
-    "image.cardTitleLine2": "Privato",
-    "image.cardDescription":
-      "Vivete una consulenza personalizzata con i nostri stylist in un ambiente tranquillo e lussuoso.",
-    "image.mobileDescription":
-      "Una consulenza personalizzata pensata intorno alla vostra celebrazione.",
-
-    "images.mainAlt":
-      "Showroom della Collezione Muhurtham per appuntamenti da sposa",
-    "images.mobileAlt":
-      "Consulenza privata da sposa della Collezione Muhurtham",
-
-    "bottom.titleLine1":
-      "La vostra celebrazione inizia",
-    "bottom.titleLine2":
-      "con una conversazione.",
-    "bottom.description":
-      "Venite a trovarci nel nostro showroom a Dagmersellen, in Svizzera, e scoprite un mondo accuratamente curato di eleganza nuziale indiana e tamil.",
-
-    "confirmation.eyebrow":
-      "Richiesta di appuntamento ricevuta",
-    "confirmation.titleLine1":
-      "Non vediamo l'ora",
-    "confirmation.titleLine2":
-      "di darvi il benvenuto.",
-    "confirmation.message":
-      "Grazie, {{name}}. La vostra richiesta di appuntamento è stata ricevuta. Il nostro team vi contatterà a breve per confermare la vostra consulenza privata.",
-  },
-};
-
-/* ============================================================
-   DATE HELPERS
-============================================================ */
+/* ==========================================================
+   SHARED STYLES
+========================================================== */
+
+const fieldClass = `
+  block min-h-11 w-full min-w-0
+  border border-[#B6A795] bg-transparent
+  px-3 py-2 font-serif text-base
+  text-[#28190F]!
+  placeholder:text-[#806E5E]
+  focus:border-[#49301F]
+  focus:outline-none
+  focus:ring-1 focus:ring-[#49301F]
+`;
+
+const panelClass = `
+  min-w-0 border border-[#D8C9B7]
+  bg-[#F9F4EB] p-4 sm:p-6
+`;
+
+const editClass = `
+  inline-block text-left font-serif
+  text-base italic text-[#49301F]!
+  underline decoration-[#BD9866]
+  underline-offset-4 transition-colors
+  hover:text-[#28190F]!
+  focus-visible:outline-2
+  focus-visible:outline-offset-4
+`;
+
+/* ==========================================================
+   DATE AND TIME HELPERS
+========================================================== */
 
 function normalizeDate(date: Date) {
   return new Date(
@@ -591,1858 +178,2532 @@ function normalizeDate(date: Date) {
   );
 }
 
-function isSameDay(
-  date1: Date | null,
-  date2: Date,
-) {
-  if (!date1) {
-    return false;
+function dateKey(date: Date) {
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+function formatDate(date: Date) {
+  return date.toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+function formatTime(time: string) {
+  const match = time
+    .trim()
+    .match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+
+  if (!match) return time;
+
+  const hour =
+    (Number(match[1]) % 12) +
+    (match[3].toUpperCase() === "PM" ? 12 : 0);
+
+  return `${String(hour).padStart(2, "0")}:${match[2]}`;
+}
+
+function calendarDays(month: Date) {
+  const year = month.getFullYear();
+  const m = month.getMonth();
+
+  const offset =
+    (new Date(year, m, 1).getDay() + 6) % 7;
+
+  const count = new Date(year, m + 1, 0).getDate();
+
+  const cells =
+    Math.ceil((offset + count) / 7) * 7;
+
+  return Array.from(
+    { length: cells },
+    (_, index) => {
+      const day = index - offset + 1;
+
+      return day >= 1 && day <= count
+        ? new Date(year, m, day)
+        : null;
+    },
+  );
+}
+
+/* ==========================================================
+   SILK RIBBON BUTTON
+========================================================== */
+
+function RibbonButton({
+  children,
+  onClick,
+  type = "button",
+  disabled = false,
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  type?: "button" | "submit";
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type={type}
+      onClick={onClick}
+      disabled={disabled}
+      className="
+        group relative isolate flex min-h-12
+        w-full cursor-pointer items-center
+        justify-center overflow-hidden
+        bg-[#49301F] px-4 py-3
+        text-xs font-medium uppercase
+        tracking-[0.16em] text-[#F5EFE3]!
+        focus-visible:outline-2
+        focus-visible:outline-offset-4
+        focus-visible:outline-[#49301F]
+        disabled:cursor-not-allowed
+        disabled:opacity-50
+      "
+    >
+      <span
+        aria-hidden="true"
+        className="
+          pointer-events-none absolute inset-0
+          origin-left scale-x-0 bg-[#D6B88E]
+          transition-transform duration-550 ease-out
+          group-hover:scale-x-100
+          group-focus-visible:scale-x-100
+          group-disabled:scale-x-0
+          motion-reduce:transition-none
+        "
+      />
+
+      <span
+        aria-hidden="true"
+        className="
+          pointer-events-none absolute inset-y-0
+          left-0 w-1/3 translate-x-[-150%]
+          skew-x-[-20deg] bg-white/30 blur-md
+          transition-transform duration-700
+          group-hover:translate-x-[420%]
+          group-focus-visible:translate-x-[420%]
+          group-disabled:hidden
+          motion-reduce:hidden
+        "
+      />
+
+      <span
+        className="
+          relative z-10 transition-colors
+          group-hover:text-[#28190F]!
+          group-focus-visible:text-[#28190F]!
+          group-disabled:text-[#F5EFE3]!
+          motion-reduce:transition-none
+        "
+      >
+        {children}
+      </span>
+    </button>
+  );
+}
+
+/* ==========================================================
+   FORM FIELD
+========================================================== */
+
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className="block min-w-0">
+      <span className="mb-1.5 block font-serif text-base font-medium text-[#28190F]!">
+        {label}
+      </span>
+
+      {children}
+    </label>
+  );
+}
+
+/* ==========================================================
+   SELECT OPTIONS
+========================================================== */
+
+type SelectOption = {
+  value: string;
+  label: string;
+};
+
+const guestOptions: SelectOption[] = [
+  { value: "0", label: "0 — Just me" },
+  { value: "1", label: "1 guest" },
+  { value: "2", label: "2 guests" },
+  { value: "3", label: "3 guests" },
+  { value: "4", label: "4 guests" },
+  { value: "5", label: "5 guests" },
+  { value: "6 or more", label: "6 or more guests" },
+];
+
+const stylingOptions: SelectOption[] = [
+  { value: "Bride", label: "Bride" },
+  { value: "Groom", label: "Groom" },
+  {
+    value: "Bride and groom",
+    label: "Bride and groom",
+  },
+  { value: "Other", label: "Other" },
+];
+
+/* ==========================================================
+   PREMIUM CUSTOM SELECT
+========================================================== */
+
+function PremiumSelect({
+  label,
+  placeholder,
+  options,
+  value,
+  onChange,
+  required = false,
+}: {
+  label: string;
+  placeholder: string;
+  options: SelectOption[];
+  value: string;
+  onChange: (value: string) => void;
+  required?: boolean;
+}) {
+  const id = useId();
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+
+  const reduceMotion = useReducedMotion();
+
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+
+  const selectedIndex = options.findIndex(
+    (option) => option.value === value,
+  );
+
+  const selected = options[selectedIndex];
+
+  const listId = `${id}-listbox`;
+
+  const optionId = (index: number) =>
+    `${id}-option-${index}`;
+
+  function openMenu(
+    index = selectedIndex >= 0 ? selectedIndex : 0,
+  ) {
+    if (!options.length) return;
+
+    setActive(index);
+    setOpen(true);
+  }
+
+  function commit(index: number) {
+    if (!options[index]) return;
+
+    onChange(options[index].value);
+    setOpen(false);
+
+    triggerRef.current?.focus({
+      preventScroll: true,
+    });
+  }
+
+  useEffect(() => {
+    if (!open) return;
+
+    function handleOutside(event: PointerEvent) {
+      if (
+        event.target instanceof Node &&
+        !rootRef.current?.contains(event.target)
+      ) {
+        setOpen(false);
+      }
+    }
+
+    function handleResize() {
+      setOpen(false);
+    }
+
+    document.addEventListener(
+      "pointerdown",
+      handleOutside,
+    );
+
+    window.addEventListener("resize", handleResize);
+
+    return () => {
+      document.removeEventListener(
+        "pointerdown",
+        handleOutside,
+      );
+
+      window.removeEventListener(
+        "resize",
+        handleResize,
+      );
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const list = listRef.current;
+
+    const option = list?.children.item(
+      active,
+    ) as HTMLElement | null;
+
+    if (!list || !option) return;
+
+    const listRect = list.getBoundingClientRect();
+    const optionRect = option.getBoundingClientRect();
+
+    if (optionRect.top < listRect.top) {
+      list.scrollTop -=
+        listRect.top - optionRect.top;
+    } else if (
+      optionRect.bottom > listRect.bottom
+    ) {
+      list.scrollTop +=
+        optionRect.bottom - listRect.bottom;
+    }
+  }, [open, active]);
+
+  function handleKeyDown(
+    event: KeyboardEvent<HTMLButtonElement>,
+  ) {
+    if (event.key === "Tab") {
+      setOpen(false);
+      return;
+    }
+
+    if (event.key === "Escape" && open) {
+      event.preventDefault();
+      setOpen(false);
+      return;
+    }
+
+    if (
+      event.key === "ArrowDown" ||
+      event.key === "ArrowUp"
+    ) {
+      event.preventDefault();
+
+      if (!open) {
+        openMenu(
+          selectedIndex >= 0
+            ? selectedIndex
+            : event.key === "ArrowUp"
+              ? options.length - 1
+              : 0,
+        );
+      } else {
+        setActive((current) =>
+          Math.max(
+            0,
+            Math.min(
+              options.length - 1,
+              current +
+                (event.key === "ArrowDown" ? 1 : -1),
+            ),
+          ),
+        );
+      }
+
+      return;
+    }
+
+    if (
+      event.key === "Enter" ||
+      event.key === " "
+    ) {
+      event.preventDefault();
+
+      if (open) commit(active);
+      else openMenu();
+
+      return;
+    }
+
+    if (
+      open &&
+      (event.key === "Home" ||
+        event.key === "End")
+    ) {
+      event.preventDefault();
+
+      setActive(
+        event.key === "Home"
+          ? 0
+          : options.length - 1,
+      );
+
+      return;
+    }
+
+    if (
+      event.key.length === 1 &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey
+    ) {
+      const query = event.key.toLowerCase();
+
+      const match = options.findIndex(
+        (option) =>
+          option.label.toLowerCase().startsWith(query),
+      );
+
+      if (match >= 0) {
+        event.preventDefault();
+
+        if (!open) openMenu(match);
+        else setActive(match);
+      }
+    }
   }
 
   return (
-    date1.getFullYear() === date2.getFullYear() &&
-    date1.getMonth() === date2.getMonth() &&
-    date1.getDate() === date2.getDate()
-  );
-}
-
-function getCalendarDays(month: Date) {
-  const year = month.getFullYear();
-  const monthIndex = month.getMonth();
-
-  const firstDay = new Date(
-    year,
-    monthIndex,
-    1,
-  );
-
-  const mondayIndex =
-    firstDay.getDay() === 0
-      ? 6
-      : firstDay.getDay() - 1;
-
-  const daysInMonth = new Date(
-    year,
-    monthIndex + 1,
-    0,
-  ).getDate();
-
-  const previousMonthDays = new Date(
-    year,
-    monthIndex,
-    0,
-  ).getDate();
-
-  const days: {
-    date: Date;
-    currentMonth: boolean;
-  }[] = [];
-
-  for (
-    let i = mondayIndex - 1;
-    i >= 0;
-    i--
-  ) {
-    days.push({
-      date: new Date(
-        year,
-        monthIndex - 1,
-        previousMonthDays - i,
-      ),
-      currentMonth: false,
-    });
-  }
-
-  for (
-    let day = 1;
-    day <= daysInMonth;
-    day++
-  ) {
-    days.push({
-      date: new Date(
-        year,
-        monthIndex,
-        day,
-      ),
-      currentMonth: true,
-    });
-  }
-
-  let nextDay = 1;
-
-  while (days.length < 42) {
-    days.push({
-      date: new Date(
-        year,
-        monthIndex + 1,
-        nextDay,
-      ),
-      currentMonth: false,
-    });
-
-    nextDay++;
-  }
-
-  return days;
-}
-
-/* ============================================================
-   PAGE
-============================================================ */
-
-function AppointmentPage() {
-  const location = useLocation();
-  const { i18n } = useTranslation();
-
-  /* ==========================================================
-     LANGUAGE FROM URL
-  ========================================================== */
-
-  const pathnameParts =
-    location.pathname.split("/");
-
-  const pathLanguage =
-    pathnameParts[1];
-
-  const language: SupportedLanguage =
-    supportedLanguages.includes(
-      pathLanguage as SupportedLanguage,
-    )
-      ? (pathLanguage as SupportedLanguage)
-      : "en";
-
-  /* ==========================================================
-     KEEP I18NEXT IN SYNC WITH URL
-  ========================================================== */
-
-  useEffect(() => {
-    if (i18n.language !== language) {
-      void i18n.changeLanguage(language);
-    }
-  }, [language, i18n]);
-
-  /* ==========================================================
-     GUARANTEED TRANSLATION HELPER
-  ========================================================== */
-
-  const text = (
-    key: string,
-    fallback = "",
-  ): string => {
-    return (
-      appointmentTranslations[language][key] ??
-      fallback
-    );
-  };
-
-  /* ==========================================================
-     LOCALE
-  ========================================================== */
-
-  const localeMap: Record<
-    SupportedLanguage,
-    string
-  > = {
-    en: "en-US",
-    fr: "fr-FR",
-    de: "de-DE",
-    it: "it-IT",
-  };
-
-  const locale = localeMap[language];
-
-  /* ==========================================================
-     BRAND
-  ========================================================== */
-
-  const brandName: Record<
-    SupportedLanguage,
-    string
-  > = {
-    en: "Muhurtham Collection",
-    fr: "Collection Muhurtham",
-    de: "Muhurtham Kollektion",
-    it: "Collezione Muhurtham",
-  };
-
-  const shortBrandName: Record<
-    SupportedLanguage,
-    string
-  > = {
-    en: "Muhurtham",
-    fr: "Muhurtham",
-    de: "Muhurtham",
-    it: "Muhurtham",
-  };
-
-  /* ==========================================================
-     TODAY
-  ========================================================== */
-
-  const today = normalizeDate(
-    new Date(),
-  );
-
-  /* ==========================================================
-     STATE
-  ========================================================== */
-
-  const [step, setStep] =
-    useState<number>(1);
-
-  const [
-    selectedService,
-    setSelectedService,
-  ] = useState<string>("bridal");
-
-  const [
-    calendarMonth,
-    setCalendarMonth,
-  ] = useState<Date>(
-    new Date(
-      today.getFullYear(),
-      today.getMonth(),
-      1,
-    ),
-  );
-
-  const [
-    selectedDate,
-    setSelectedDate,
-  ] = useState<Date | null>(null);
-
-  const [
-    selectedTime,
-    setSelectedTime,
-  ] = useState<string>(
-    "10:00 AM",
-  );
-
-  const [
-    formData,
-    setFormData,
-  ] = useState({
-    fullName: "",
-    email: "",
-    phone: "",
-    message: "",
-  });
-
-  const [
-    confirmed,
-    setConfirmed,
-  ] = useState<boolean>(false);
-
-  const [
-    bookedAppointment,
-    setBookedAppointment,
-  ] = useState<StoredAppointment | null>(null);
-
-  const [
-    submitting,
-    setSubmitting,
-  ] = useState<boolean>(false);
-
-  const [
-    bookingError,
-    setBookingError,
-  ] = useState<string | null>(null);
-
-  // Subscribe to availability and appointments
-  const availability = useAvailability();
-  const appointments = useAppointments();
-
-  const toDateKey = (date: Date): string => {
-    return [
-      date.getFullYear(),
-      String(date.getMonth() + 1).padStart(2, "0"),
-      String(date.getDate()).padStart(2, "0"),
-    ].join("-");
-  };
-
-  const selectedDateKey = selectedDate ? toDateKey(selectedDate) : "";
-
-  /* ==========================================================
-     SLOTS FOR SELECTED DATE
-  ========================================================== */
-
-  const slotList = useMemo(() => {
-    if (!selectedDateKey) return [];
-    return getSlotsForDate(selectedDateKey, appointments, availability);
-  }, [selectedDateKey, availability, appointments]);
-
-  const effectiveSelectedTime = useMemo(() => {
-    if (slotList.length === 0) return selectedTime;
-    const currentValid = slotList.find(
-      (s) => s.time === selectedTime && s.isAvailable,
-    );
-    if (currentValid) return selectedTime;
-    const firstAvail = slotList.find((s) => s.isAvailable);
-    return firstAvail ? firstAvail.time : selectedTime;
-  }, [slotList, selectedTime]);
-
-  /* ==========================================================
-     SELECTED SERVICE
-  ========================================================== */
-
-  const selectedServiceData =
-    services.find(
-      (service) =>
-        service.id === selectedService,
-    );
-
-  /* ==========================================================
-     CALENDAR
-  ========================================================== */
-
-  const calendarDays =
-    getCalendarDays(calendarMonth);
-
-  const monthName =
-    calendarMonth.toLocaleDateString(
-      locale,
-      {
-        month: "long",
-      },
-    );
-
-  const yearName =
-    calendarMonth.getFullYear();
-
-  /* ==========================================================
-     VALIDATION
-  ========================================================== */
-
-  const canContinueStepThree =
-    formData.fullName.trim() !== "" &&
-    formData.email.trim() !== "" &&
-    formData.phone.trim() !== "";
-
-  /* ==========================================================
-     CURRENT MONTH
-  ========================================================== */
-
-  const isCurrentMonth =
-    calendarMonth.getFullYear() ===
-      today.getFullYear() &&
-    calendarMonth.getMonth() ===
-      today.getMonth();
-
-  /* ==========================================================
-     PREVIOUS MONTH
-  ========================================================== */
-
-  const previousMonth = () => {
-    if (isCurrentMonth) {
-      return;
-    }
-
-    setCalendarMonth(
-      new Date(
-        calendarMonth.getFullYear(),
-        calendarMonth.getMonth() - 1,
-        1,
-      ),
-    );
-  };
-
-  /* ==========================================================
-     NEXT MONTH
-  ========================================================== */
-
-  const nextMonth = () => {
-    setCalendarMonth(
-      new Date(
-        calendarMonth.getFullYear(),
-        calendarMonth.getMonth() + 1,
-        1,
-      ),
-    );
-  };
-
-  /* ==========================================================
-     DATE AVAILABILITY
-  ========================================================== */
-
-  const isDateAvailable = (
-    date: Date,
-  ) => {
-    const normalized =
-      normalizeDate(date);
-
-    if (normalized < today) {
-      return false;
-    }
-
-    // Check weekday open/closed configured in Availability
-    if (!isDayOfWeekOpen(date.getDay())) {
-      return false;
-    }
-
-    const iso = toDateKey(date);
-    // Check specific date blocked
-    if (isDateBlocked(iso)) {
-      return false;
-    }
-
-    // Check if slots are all blocked or full
-    const daySlots = getSlotsForDate(iso, appointments, availability);
-    return daySlots.some((slot) => slot.isAvailable);
-  };
-
-  /* ==========================================================
-     NEXT STEP & FORM SUBMISSION
-  ========================================================== */
-
-  const goNext = () => {
-    if (
-      step === 1 &&
-      selectedService
-    ) {
-      setStep(2);
-      return;
-    }
-
-    if (
-      step === 2 &&
-      selectedDate &&
-      selectedTime
-    ) {
-      setStep(3);
-      return;
-    }
-
-    if (
-      step === 3 &&
-      canContinueStepThree &&
-      selectedDate
-    ) {
-      setBookingError(null);
-      setSubmitting(true);
-      try {
-        const iso = toDateKey(selectedDate);
-        if (isDateBlocked(iso, availability) || !isDayOfWeekOpen(selectedDate.getDay(), availability)) {
-          setBookingError(
-            "The selected date is no longer available. Please select another date.",
-          );
-          setSubmitting(false);
-          return;
+    <div ref={rootRef} className="relative min-w-0">
+      <label
+        id={`${id}-label`}
+        htmlFor={id}
+        className="mb-1.5 block font-serif text-base font-medium text-[#28190F]!"
+      >
+        {label}
+        {required ? " *" : ""}
+      </label>
+
+      <button
+        ref={triggerRef}
+        id={id}
+        type="button"
+        role="combobox"
+        aria-labelledby={`${id}-label ${id}-value`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-activedescendant={
+          open ? optionId(active) : undefined
         }
-
-        const currentSlots = getSlotsForDate(iso, appointments, availability);
-        const targetSlot = currentSlots.find((s) => s.time === effectiveSelectedTime);
-        if (!targetSlot || !targetSlot.isAvailable) {
-          setBookingError(
-            targetSlot?.reason ||
-              "The selected time slot is unavailable. Please select another time.",
-          );
-          setSubmitting(false);
-          return;
+        aria-required={required}
+        onClick={() =>
+          open ? setOpen(false) : openMenu()
         }
+        onKeyDown={handleKeyDown}
+        onBlur={(event) => {
+          if (
+            event.relatedTarget &&
+            !rootRef.current?.contains(
+              event.relatedTarget,
+            )
+          ) {
+            setOpen(false);
+          }
+        }}
+        className={`
+          group flex min-h-11 w-full
+          cursor-pointer items-center
+          justify-between gap-3
+          border bg-[#F9F4EB] px-4 py-2.5
+          text-left font-serif text-base
+          transition-colors duration-200
+          focus-visible:outline-2
+          focus-visible:outline-offset-2
+          focus-visible:outline-[#BD9866]
+          ${
+            open
+              ? "border-[#BD9866] shadow-[0_0_0_1px_#BD9866]"
+              : "border-[#B6A795] hover:border-[#BD9866] hover:bg-[#F3ECDD]"
+          }
+        `}
+      >
+        <span
+          id={`${id}-value`}
+          className={
+            selected
+              ? "text-[#28190F]!"
+              : "text-[#806E5E]! italic"
+          }
+        >
+          {selected?.label ?? placeholder}
+        </span>
 
-        const res = createAppointment({
-          customer: formData.fullName.trim(),
-          email: formData.email.trim(),
-          phone: formData.phone.trim(),
-          service: selectedServiceData
-            ? getServiceTitle(selectedServiceData.id)
-            : "Bridal consultation",
-          date: iso,
-          time: effectiveSelectedTime,
-          notes: formData.message.trim() || undefined,
-        });
+        <span className="flex shrink-0 items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="h-5 w-px bg-[#D8C9B7]"
+          />
 
-        if (res.success && res.appointment) {
-          setBookedAppointment(res.appointment);
-          setConfirmed(true);
-        } else {
-          setBookingError(res.error || "Unable to save appointment. Please try again.");
-        }
-      } catch (err) {
-        console.error("Booking error:", err);
-        setBookingError("Unable to save appointment. Please try again.");
-      } finally {
-        setSubmitting(false);
-      }
-    }
-  };
+          <motion.span
+            animate={{ rotate: open ? 180 : 0 }}
+            transition={{
+              duration: reduceMotion ? 0 : 0.22,
+            }}
+            className="text-[#927044]"
+          >
+            <ChevronDown
+              size={18}
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+          </motion.span>
+        </span>
+      </button>
 
-  /* ==========================================================
-     BACK
-  ========================================================== */
-
-  const goBack = () => {
-    if (step > 1) {
-      setStep(
-        (current) => current - 1,
-      );
-    }
-  };
-
-  /* ==========================================================
-     UPDATE FORM
-  ========================================================== */
-
-  const updateField = (
-    field: keyof typeof formData,
-    value: string,
-  ) => {
-    setFormData(
-      (current) => ({
-        ...current,
-        [field]: value,
-      }),
-    );
-  };
-
-  /* ==========================================================
-     SERVICE TITLE
-  ========================================================== */
-
-  const getServiceTitle = (
-    serviceId: string,
-  ) => {
-    return text(
-      `services.${serviceId}.title`,
-    );
-  };
-
-  /* ==========================================================
-     SERVICE DESCRIPTION
-  ========================================================== */
-
-  const getServiceDescription = (
-    serviceId: string,
-  ) => {
-    return text(
-      `services.${serviceId}.description`,
-    );
-  };
-
-  /* ==========================================================
-     SERVICE LABEL
-  ========================================================== */
-
-  const getServiceLabel = (
-    serviceId: string,
-  ) => {
-    return text(
-      `services.${serviceId}.label`,
-    );
-  };
-
-  /* ==========================================================
-     CONFIRMATION
-  ========================================================== */
-
-  if (confirmed) {
-    return (
-      <main className="min-h-screen bg-[#f7f3ed] text-[#171514]">
-        <section className="flex min-h-screen items-center justify-center px-6 py-20">
+      <AnimatePresence>
+        {open && (
           <motion.div
             initial={{
+              opacity: reduceMotion ? 1 : 0,
+              y: reduceMotion ? 0 : -5,
+              scale: reduceMotion ? 1 : 0.985,
+            }}
+            animate={{
+              opacity: 1,
+              y: 0,
+              scale: 1,
+            }}
+            exit={{
               opacity: 0,
-              y: 30,
+              y: reduceMotion ? 0 : -4,
+            }}
+            transition={{
+              duration: reduceMotion ? 0 : 0.2,
+              ease: [0.22, 1, 0.36, 1],
+            }}
+            className="
+              absolute inset-x-0 top-full z-50 mt-1.5
+              origin-top overflow-hidden
+              border border-[#BD9866] bg-[#FBF7EE]
+              shadow-[0_12px_30px_rgba(40,25,15,0.17)]
+            "
+          >
+            <div
+              aria-hidden="true"
+              className="h-0.5 bg-linear-to-r from-transparent via-[#BD9866] to-transparent"
+            />
+
+            <ul
+              ref={listRef}
+              id={listId}
+              role="listbox"
+              aria-labelledby={`${id}-label`}
+              className="max-h-60 overflow-y-auto overscroll-contain p-1.5"
+            >
+              {options.map((option, index) => {
+                const isSelected =
+                  option.value === value;
+
+                const isActive = index === active;
+
+                return (
+                  <li
+                    key={option.value}
+                    id={optionId(index)}
+                    role="option"
+                    aria-selected={isSelected}
+                    onMouseEnter={() =>
+                      setActive(index)
+                    }
+                    onMouseDown={(event) =>
+                      event.preventDefault()
+                    }
+                    onClick={() => commit(index)}
+                    className={`
+                      flex min-h-10 cursor-pointer
+                      select-none items-center
+                      justify-between gap-3
+                      border-l-2 px-3 py-2
+                      font-serif text-[15px]
+                      transition-colors duration-150
+                      ${
+                        isSelected
+                          ? "border-[#BD9866] bg-[#49301F] text-[#F5EFE3]!"
+                          : isActive
+                            ? "border-[#BD9866] bg-[#E9DCCB] text-[#28190F]!"
+                            : "border-transparent text-[#49301F]! hover:bg-[#EDE0CE]"
+                      }
+                    `}
+                  >
+                    <span>{option.label}</span>
+
+                    {isSelected && (
+                      <Check
+                        size={16}
+                        strokeWidth={1.6}
+                        className="shrink-0 text-[#D6B88E]"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/* ==========================================================
+   INTERNATIONAL PHONE CONFIGURATION
+========================================================== */
+
+const regionNames = new Intl.DisplayNames(
+  ["en"],
+  { type: "region" },
+);
+
+const preferredCountries: CountryCode[] = [
+  "CH",
+  "DE",
+  "FR",
+  "IT",
+  "GB",
+  "LK",
+  "IN",
+  "CA",
+  "US",
+  "AU",
+];
+
+const countryOptions = getCountries()
+  .map((code) => ({
+    code,
+    name: regionNames.of(code) ?? code,
+    dial: `+${getCountryCallingCode(code)}`,
+  }))
+  .sort((a, b) => {
+    const aIndex = preferredCountries.indexOf(a.code);
+    const bIndex = preferredCountries.indexOf(b.code);
+
+    if (aIndex !== -1 || bIndex !== -1) {
+      return (
+        (aIndex === -1 ? 999 : aIndex) -
+        (bIndex === -1 ? 999 : bIndex)
+      );
+    }
+
+    return a.name.localeCompare(b.name, "en");
+  });
+
+function parseContactPhone(
+  value: string,
+  country: CountryCode,
+) {
+  const cleaned = value.trim();
+
+  if (
+    !cleaned ||
+    !/^[+\d\s().-]+$/.test(cleaned)
+  ) {
+    return undefined;
+  }
+
+  return parsePhoneNumberFromString(cleaned, {
+    defaultCountry: country,
+    extract: false,
+  });
+}
+
+function CountryFlag({
+  country,
+}: {
+  country: CountryCode;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`
+        fi fi-${country.toLowerCase()}
+        inline-block shrink-0 rounded-xs
+        leading-none!
+        shadow-[0_0_0_1px_rgba(40,25,15,0.12)]
+      `}
+      style={{ fontSize: 18 }}
+    />
+  );
+}
+
+/* ==========================================================
+   INTERNATIONAL PHONE FIELD
+========================================================== */
+
+function InternationalPhoneField({
+  country,
+  value,
+  onCountryChange,
+  onChange,
+}: {
+  country: CountryCode;
+  value: string;
+  onCountryChange: (country: CountryCode) => void;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+
+  const reduceMotion = useReducedMotion();
+
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const [touched, setTouched] = useState(false);
+
+  const current = countryOptions.find(
+    (option) => option.code === country,
+  );
+
+  const listId = `${id}-countries`;
+
+  const optionId = (index: number) =>
+    `${id}-country-${index}`;
+
+  const invalid =
+    touched &&
+    Boolean(value.trim()) &&
+    !parseContactPhone(value, country)?.isValid();
+
+  const filtered = useMemo(() => {
+    const term = query.trim().toLowerCase();
+
+    const digits = term.replace(/\D/g, "");
+
+    const isDialSearch =
+      /^[+\d\s]+$/.test(term) && Boolean(digits);
+
+    return countryOptions.filter(
+      (option) =>
+        !term ||
+        option.name.toLowerCase().includes(term) ||
+        option.code.toLowerCase() === term ||
+        (
+          isDialSearch &&
+          option.dial.slice(1).startsWith(digits)
+        ),
+    );
+  }, [query]);
+
+  function openMenu() {
+    setQuery("");
+
+    setActive(
+      Math.max(
+        0,
+        countryOptions.findIndex(
+          (option) => option.code === country,
+        ),
+      ),
+    );
+
+    setOpen(true);
+  }
+
+  function selectCountry(nextCountry: CountryCode) {
+    onCountryChange(nextCountry);
+
+    setOpen(false);
+
+    phoneRef.current?.focus({
+      preventScroll: true,
+    });
+  }
+
+  function changePhone(next: string) {
+    if (next.trim().startsWith("+")) {
+      const parsed = parseContactPhone(next, country);
+
+      if (
+        parsed?.country &&
+        parsed.isValid()
+      ) {
+        onCountryChange(parsed.country);
+        onChange(parsed.formatNational());
+        return;
+      }
+    }
+
+    onChange(next);
+  }
+
+  useEffect(() => {
+    if (!open) return;
+
+    searchRef.current?.focus({
+      preventScroll: true,
+    });
+
+    function outside(event: PointerEvent) {
+      if (
+        event.target instanceof Node &&
+        !rootRef.current?.contains(event.target)
+      ) {
+        setOpen(false);
+      }
+    }
+
+    document.addEventListener(
+      "pointerdown",
+      outside,
+    );
+
+    return () =>
+      document.removeEventListener(
+        "pointerdown",
+        outside,
+      );
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const list = listRef.current;
+
+    const option = list?.children.item(
+      active,
+    ) as HTMLElement | null;
+
+    if (!list || !option) return;
+
+    if (option.offsetTop < list.scrollTop) {
+      list.scrollTop = option.offsetTop;
+    } else if (
+      option.offsetTop + option.offsetHeight >
+      list.scrollTop + list.clientHeight
+    ) {
+      list.scrollTop =
+        option.offsetTop +
+        option.offsetHeight -
+        list.clientHeight;
+    }
+  }, [active, open, filtered]);
+
+  function handleSearchKey(
+    event: KeyboardEvent<HTMLInputElement>,
+  ) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setOpen(false);
+
+      triggerRef.current?.focus({
+        preventScroll: true,
+      });
+    } else if (
+      event.key === "ArrowDown" ||
+      event.key === "ArrowUp"
+    ) {
+      event.preventDefault();
+
+      setActive((index) =>
+        Math.max(
+          0,
+          Math.min(
+            filtered.length - 1,
+            index +
+              (event.key === "ArrowDown" ? 1 : -1),
+          ),
+        ),
+      );
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+
+      const option = filtered[active];
+
+      if (option) {
+        selectCountry(option.code);
+      }
+    } else if (event.key === "Tab") {
+      event.preventDefault();
+      setOpen(false);
+
+      if (event.shiftKey) {
+        triggerRef.current?.focus({
+          preventScroll: true,
+        });
+      } else {
+        phoneRef.current?.focus({
+          preventScroll: true,
+        });
+      }
+    }
+  }
+
+  return (
+    <div
+      ref={rootRef}
+      className="relative min-w-0"
+      onBlur={(event) => {
+        if (
+          event.relatedTarget &&
+          !rootRef.current?.contains(
+            event.relatedTarget,
+          )
+        ) {
+          setOpen(false);
+        }
+      }}
+    >
+      <label
+        htmlFor={id}
+        className="mb-1.5 block font-serif text-base font-medium text-[#28190F]!"
+      >
+        Phone number *
+      </label>
+
+      <div
+        className={`
+          relative flex min-h-11 items-stretch
+          border bg-[#FBF7EE]
+          transition-colors
+          focus-within:border-[#BD9866]
+          focus-within:shadow-[0_0_0_1px_#BD9866]
+          ${
+            invalid
+              ? "border-[#8B382B]"
+              : "border-[#B6A795]"
+          }
+        `}
+      >
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-label={`Country calling code, ${current?.name ?? country} ${current?.dial ?? ""}`}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={
+            open
+              ? `${id}-country-dialog`
+              : undefined
+          }
+          onClick={() =>
+            open ? setOpen(false) : openMenu()
+          }
+          className="
+            flex shrink-0 items-center justify-center
+            gap-2 border-r border-[#D8C9B7]
+            bg-[#F5EFE3] px-3 py-2.5
+            font-serif text-base text-[#49301F]!
+            transition-colors hover:bg-[#EDE0CE]
+            focus-visible:outline-2
+            focus-visible:outline-inset
+            focus-visible:outline-[#BD9866]
+            sm:gap-3 sm:px-4
+          "
+        >
+          <CountryFlag country={country} />
+
+          <span className="whitespace-nowrap tabular-nums">
+            {current?.dial ??
+              `+${getCountryCallingCode(country)}`}
+          </span>
+
+          <motion.span
+            animate={{ rotate: open ? 180 : 0 }}
+            transition={{
+              duration: reduceMotion ? 0 : 0.2,
+            }}
+            className="text-[#927044]"
+          >
+            <ChevronDown
+              size={16}
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+          </motion.span>
+        </button>
+
+        <input
+          ref={phoneRef}
+          id={id}
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel-national"
+          required
+          value={value}
+          onChange={(event) =>
+            changePhone(event.target.value)
+          }
+          onBlur={() => setTouched(true)}
+          aria-invalid={invalid || undefined}
+          aria-describedby={
+            invalid ? `${id}-error` : undefined
+          }
+          placeholder="Enter your phone number"
+          className="
+            min-h-11 min-w-0 flex-1 border-0
+            bg-transparent px-3 py-2
+            font-serif text-base text-[#28190F]!
+            placeholder:text-[#806E5E]
+            focus:outline-none sm:px-4
+          "
+        />
+
+        <AnimatePresence>
+          {open && (
+            <motion.div
+              id={`${id}-country-dialog`}
+              role="dialog"
+              aria-label="Choose country calling code"
+              initial={{
+                opacity: reduceMotion ? 1 : 0,
+                y: reduceMotion ? 0 : -6,
+                scale: reduceMotion ? 1 : 0.985,
+              }}
+              animate={{
+                opacity: 1,
+                y: 0,
+                scale: 1,
+              }}
+              exit={{
+                opacity: 0,
+                y: reduceMotion ? 0 : -4,
+              }}
+              transition={{
+                duration: reduceMotion ? 0 : 0.22,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+              className="
+                absolute inset-x-0 top-full z-60 mt-2
+                origin-top overflow-hidden
+                border border-[#BD9866] bg-[#FBF7EE]
+                shadow-[0_12px_30px_rgba(40,25,15,0.17)]
+              "
+            >
+              <div
+                aria-hidden="true"
+                className="h-0.5 bg-linear-to-r from-transparent via-[#BD9866] to-transparent"
+              />
+
+              <div className="border-b border-[#D8C9B7] px-3 py-3">
+                <div className="flex items-center gap-2 border border-[#D8C9B7] bg-[#F5EFE3] px-3 focus-within:border-[#BD9866]">
+                  <Search
+                    size={17}
+                    strokeWidth={1.5}
+                    className="shrink-0 text-[#927044]"
+                    aria-hidden="true"
+                  />
+
+                  <input
+                    ref={searchRef}
+                    type="text"
+                    role="combobox"
+                    aria-label="Search country or calling code"
+                    aria-expanded="true"
+                    aria-autocomplete="list"
+                    aria-controls={listId}
+                    aria-activedescendant={
+                      filtered.length
+                        ? optionId(active)
+                        : undefined
+                    }
+                    value={query}
+                    onChange={(event) => {
+                      setQuery(event.target.value);
+                      setActive(0);
+                    }}
+                    onKeyDown={handleSearchKey}
+                    placeholder="Search country or code"
+                    autoComplete="off"
+                    className="
+                      min-h-10 min-w-0 flex-1 border-0
+                      bg-transparent font-serif
+                      text-base text-[#28190F]!
+                      placeholder:text-[#806E5E]
+                      focus:outline-none
+                    "
+                  />
+
+                  {query && (
+                    <button
+                      type="button"
+                      aria-label="Clear country search"
+                      onClick={() => {
+                        setQuery("");
+                        setActive(0);
+                        searchRef.current?.focus();
+                      }}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center text-[#927044]! hover:text-[#28190F]!"
+                    >
+                      <X size={15} strokeWidth={1.5} />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <ul
+                ref={listRef}
+                id={listId}
+                role="listbox"
+                aria-label="Countries and calling codes"
+                className="relative max-h-60 overflow-y-auto overscroll-contain p-1.5"
+              >
+                {filtered.map((option, index) => {
+                  const selected =
+                    option.code === country;
+
+                  return (
+                    <li
+                      key={option.code}
+                      id={optionId(index)}
+                      role="option"
+                      aria-selected={selected}
+                      onMouseEnter={() =>
+                        setActive(index)
+                      }
+                      onMouseDown={(event) =>
+                        event.preventDefault()
+                      }
+                      onClick={() =>
+                        selectCountry(option.code)
+                      }
+                      className={`
+                        flex min-h-11 cursor-pointer
+                        items-center gap-3 border-l-2
+                        px-3 py-2 font-serif text-[15px]
+                        transition-colors duration-150
+                        ${
+                          selected
+                            ? "border-[#BD9866] bg-[#49301F] text-[#F5EFE3]!"
+                            : active === index
+                              ? "border-[#BD9866] bg-[#E9DCCB] text-[#28190F]!"
+                              : "border-transparent text-[#49301F]! hover:bg-[#EDE0CE]"
+                        }
+                      `}
+                    >
+                      <CountryFlag country={option.code} />
+
+                      <span className="min-w-0 flex-1">
+                        {option.name}
+                      </span>
+
+                      <span
+                        className={`
+                          shrink-0 tabular-nums
+                          ${
+                            selected
+                              ? "text-[#D6B88E]!"
+                              : "text-[#806E5E]!"
+                          }
+                        `}
+                      >
+                        {option.dial}
+                      </span>
+
+                      <span className="flex w-4 shrink-0 justify-center">
+                        {selected && (
+                          <Check
+                            size={15}
+                            strokeWidth={1.6}
+                            className="text-[#D6B88E]"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {!filtered.length && (
+                <p
+                  role="status"
+                  className="px-4 py-5 text-center font-serif text-sm text-[#806E5E]!"
+                >
+                  No countries found.
+                </p>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {invalid && (
+        <p
+          id={`${id}-error`}
+          className="mt-1.5 font-serif text-sm text-[#8B382B]!"
+        >
+          Enter a valid phone number for the selected
+          country.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ==========================================================
+   APPOINTMENT SUMMARY
+========================================================== */
+
+function AppointmentSummary({
+  service,
+  selectedDate,
+  selectedTime,
+  step,
+  onEdit,
+}: {
+  service: Service;
+  selectedDate: Date | null;
+  selectedTime: string;
+  step: Step;
+  onEdit: () => void;
+}) {
+  return (
+    <aside
+      className={panelClass}
+      aria-label="Selected appointment"
+    >
+      <img
+        src={service.image}
+        alt={service.title}
+        className="aspect-square max-h-72.5 w-full object-cover"
+      />
+
+      <div className="pt-5 sm:px-1">
+        <h2 className="font-display text-2xl font-medium leading-tight text-[#28190F]! sm:text-[28px]">
+          {service.title}
+        </h2>
+
+        {step >= 3 && selectedDate && (
+          <p className="mt-4 font-serif text-base italic leading-relaxed text-[#49301F]!">
+            {formatDate(selectedDate)} ·{" "}
+            {formatTime(selectedTime)}
+          </p>
+        )}
+
+        <p className="mt-4 font-serif text-base italic leading-relaxed text-[#49301F]!">
+          {service.duration}
+          <br />
+          {service.price}
+        </p>
+
+        <div
+          aria-hidden="true"
+          className="my-5 h-px w-12 bg-[#BD9866]"
+        />
+
+        {"credit" in service && (
+          <p className="mb-5 font-serif text-base italic leading-relaxed text-[#49301F]!">
+            {service.credit}
+          </p>
+        )}
+
+        <button
+          type="button"
+          onClick={onEdit}
+          className={editClass}
+        >
+          {step === 2
+            ? "Change appointment"
+            : "Change date & time"}
+        </button>
+      </div>
+    </aside>
+  );
+}
+
+/* ==========================================================
+   MAIN APPOINTMENT PAGE
+========================================================== */
+
+export default function AppointmentPage() {
+  const reduceMotion = useReducedMotion();
+
+  const today = normalizeDate(new Date());
+
+  const [step, setStep] = useState<Step>(1);
+
+  const [serviceId, setServiceId] =
+    useState<Service["id"]>("showroom");
+
+  const [month, setMonth] = useState(
+    () =>
+      new Date(
+        today.getFullYear(),
+        today.getMonth(),
+        1,
+      ),
+  );
+
+  const [selectedDate, setSelectedDate] =
+    useState<Date | null>(null);
+
+  const [selectedTime, setSelectedTime] =
+    useState("");
+
+  const [form, setForm] = useState(initialForm);
+
+  const [bookingError, setBookingError] =
+    useState<string | null>(null);
+
+  const [submitting, setSubmitting] =
+    useState(false);
+
+  const [booked, setBooked] =
+    useState<StoredAppointment | null>(null);
+
+  /* Admin integration */
+
+  const availability = useAvailability();
+
+  const appointments = useAppointments();
+
+  const service =
+    services.find(
+      (item) => item.id === serviceId,
+    ) ?? services[0];
+
+  const selectedDateKey = selectedDate
+    ? dateKey(selectedDate)
+    : "";
+
+  const slots = useMemo(() => {
+    if (!selectedDateKey) return [];
+
+    return getSlotsForDate(
+      selectedDateKey,
+      appointments,
+      availability,
+    );
+  }, [
+    selectedDateKey,
+    appointments,
+    availability,
+  ]);
+
+  const validSlot = slots.some(
+    (slot) =>
+      slot.time === selectedTime &&
+      slot.isAvailable,
+  );
+
+  const dateAvailable = (date: Date) => {
+    const key = dateKey(date);
+
+    return (
+      normalizeDate(date) >= today &&
+      !isDateBlocked(key, availability) &&
+      isDayOfWeekOpen(
+        date.getDay(),
+        availability,
+      ) &&
+      getSlotsForDate(
+        key,
+        appointments,
+        availability,
+      ).some((slot) => slot.isAvailable)
+    );
+  };
+
+  const canContinue = Boolean(
+    selectedDate &&
+      validSlot &&
+      dateAvailable(selectedDate),
+  );
+
+  const currentMonth =
+    month.getFullYear() === today.getFullYear() &&
+    month.getMonth() === today.getMonth();
+
+  const fullName = [
+    form.firstName.trim(),
+    form.lastName.trim(),
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const parsedPhone = parseContactPhone(
+    form.phone,
+    form.phoneCountry,
+  );
+
+  const internationalPhone =
+    parsedPhone?.isValid()
+      ? parsedPhone.number
+      : "";
+
+  const detailsValid = Boolean(
+    form.firstName.trim() &&
+      form.lastName.trim() &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+        form.email.trim(),
+      ) &&
+      internationalPhone &&
+      form.guests !== "" &&
+      (
+        serviceId === "showroom"
+          ? form.interests.length > 0
+          : form.styling
+      ),
+  );
+
+  /* ========================================================
+     BOOKING NAVIGATION
+  ======================================================== */
+
+  function goTo(next: Step) {
+    setBookingError(null);
+    setStep(next);
+
+    window.scrollTo({
+      top: 0,
+      behavior: "auto",
+    });
+  }
+
+  function chooseService(id: Service["id"]) {
+    if (id !== serviceId) {
+      setSelectedDate(null);
+      setSelectedTime("");
+
+      setForm((current) => ({
+        ...current,
+        styling: "",
+        interests: [],
+        weddingDate: "",
+      }));
+    }
+
+    setServiceId(id);
+    goTo(2);
+  }
+
+  function chooseDate(date: Date) {
+    setSelectedDate(date);
+    setSelectedTime("");
+    setBookingError(null);
+  }
+
+  function updateField<
+    K extends keyof typeof initialForm,
+  >(
+    key: K,
+    value: (typeof initialForm)[K],
+  ) {
+    setForm((current) => ({
+      ...current,
+      [key]: value,
+    }));
+  }
+
+  function toggleInterest(interest: string) {
+    setForm((current) => ({
+      ...current,
+      interests: current.interests.includes(interest)
+        ? current.interests.filter(
+            (item) => item !== interest,
+          )
+        : [...current.interests, interest],
+    }));
+  }
+
+  function reviewDetails(
+    event: FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault();
+
+    if (!detailsValid) {
+      setBookingError(
+        !internationalPhone
+          ? "Please enter a valid international phone number before continuing."
+          : "Please complete all required fields before continuing.",
+      );
+
+      return;
+    }
+
+    if (!canContinue) {
+      goTo(2);
+
+      setBookingError(
+        "Your selected date or time is no longer available. Please choose another.",
+      );
+
+      return;
+    }
+
+    goTo(4);
+  }
+
+  /* ========================================================
+     SAVE APPOINTMENT
+  ======================================================== */
+
+  function submitAppointment() {
+    if (
+      submitting ||
+      booked ||
+      !selectedDate ||
+      !detailsValid
+    ) {
+      return;
+    }
+
+    if (!canContinue) {
+      goTo(2);
+
+      setBookingError(
+        "Your selected date or time is no longer available. Please choose another.",
+      );
+
+      return;
+    }
+
+    setSubmitting(true);
+    setBookingError(null);
+
+    try {
+      const notes = [
+        serviceId === "showroom"
+          ? `Looking for: ${form.interests.join(", ")}`
+          : `Styling: ${form.styling}`,
+
+        serviceId !== "showroom" && form.weddingDate
+          ? `Wedding date: ${form.weddingDate}`
+          : "",
+
+        `Accompanying guests: ${form.guests}`,
+
+        form.message.trim()
+          ? `Additional requests: ${form.message.trim()}`
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      const result = createAppointment({
+        customer: fullName,
+        email: form.email.trim(),
+        phone: internationalPhone,
+        service: service.title,
+        date: dateKey(selectedDate),
+        time: selectedTime,
+        notes: notes || undefined,
+      });
+
+      if (!result.success || !result.appointment) {
+        setBookingError(
+          result.error ||
+            "Unable to save your appointment. Please try again.",
+        );
+
+        return;
+      }
+
+      setBooked(result.appointment);
+
+      window.scrollTo({
+        top: 0,
+        behavior: "auto",
+      });
+    } catch (error) {
+      console.error("Booking error:", error);
+
+      setBookingError(
+        "Unable to save your appointment. Please try again.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  /* ========================================================
+     PAGE HEADINGS
+  ======================================================== */
+
+  const heading = booked
+    ? "Appointment Requested"
+    : {
+        1: "Your Showroom Experience",
+        2: "Select Your Date & Time",
+        3: "Your Details",
+        4: "Review Your Appointment",
+      }[step];
+
+  const subtitle = booked
+    ? "We look forward to welcoming you."
+    : {
+        1: "Choose the appointment that suits you.",
+        2: "Choose a moment that suits you.",
+        3: "Let us prepare for your visit.",
+        4: "Please check your details before sending your request.",
+      }[step];
+
+  return (
+    <main
+      className="bg-[#F5EFE3] text-[#28190F]"
+      lang="en"
+    >
+      {/* ====================================================
+          HERO SECTION
+          SMOOTH FADE-IN ANIMATION
+      ===================================================== */}
+
+      {step === 1 && (
+        <section
+          className="
+            relative isolate flex min-h-75
+            items-center overflow-hidden
+            bg-[#28190F]
+            sm:min-h-87.5
+            lg:min-h-100
+          "
+        >
+          {/* Animated showroom background */}
+
+          <motion.img
+            src={appointmentHeroImage}
+            alt=""
+            fetchPriority="high"
+            decoding="async"
+            initial={
+              reduceMotion
+                ? false
+                : { opacity: 0 }
+            }
+            animate={{
+              opacity: 1,
+            }}
+            transition={{
+              duration: reduceMotion ? 0 : 0.9,
+              ease: "easeOut",
+            }}
+            onError={(event) => {
+              event.currentTarget.style.visibility =
+                "hidden";
+            }}
+            className="
+              pointer-events-none absolute inset-0
+              -z-20 h-full w-full
+              object-cover object-center
+            "
+          />
+
+          {/* Chocolate brown gradient */}
+
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 -z-10"
+            style={{
+              background:
+                "linear-gradient(90deg, rgba(40,25,15,0.90) 0%, rgba(40,25,15,0.70) 30%, rgba(40,25,15,0.25) 65%, rgba(40,25,15,0.03) 100%)",
+            }}
+          />
+
+          {/* Hero content */}
+
+          <div
+            className="
+              mx-auto w-full max-w-[1600px]
+              px-6 py-14 sm:px-12 lg:px-20
+            "
+          >
+            {/* Heading fade animation */}
+
+            <motion.h1
+              initial={
+                reduceMotion
+                  ? false
+                  : {
+                      opacity: 0,
+                      y: 18,
+                    }
+              }
+              animate={{
+                opacity: 1,
+                y: 0,
+              }}
+              transition={{
+                duration: reduceMotion ? 0 : 0.7,
+                delay: reduceMotion ? 0 : 0.15,
+                ease: "easeOut",
+              }}
+              className="
+                max-w-162.5 font-display
+                text-4xl leading-tight
+                text-[#F5EFE3]!
+                sm:text-5xl lg:text-6xl
+              "
+            >
+              {heading}
+            </motion.h1>
+
+            {/* Subtitle fade animation */}
+
+            <motion.p
+              initial={
+                reduceMotion
+                  ? false
+                  : {
+                      opacity: 0,
+                      y: 12,
+                    }
+              }
+              animate={{
+                opacity: 1,
+                y: 0,
+              }}
+              transition={{
+                duration: reduceMotion ? 0 : 0.6,
+                delay: reduceMotion ? 0 : 0.35,
+                ease: "easeOut",
+              }}
+              className="
+                mt-4 font-serif
+                text-xl text-[#F5EFE3]!
+              "
+            >
+              {subtitle}
+            </motion.p>
+          </div>
+        </section>
+      )}
+
+      {/* ====================================================
+          STEP 1 — APPOINTMENT SELECTION
+      ===================================================== */}
+
+      {step === 1 ? (
+        <section className="mx-auto max-w-[1600px] px-5 py-10 sm:px-10 lg:px-12 lg:py-14">
+          <div className="grid auto-rows-fr grid-cols-1 items-stretch gap-5 md:grid-cols-3">
+            {services.map((item) => (
+              <article
+                key={item.id}
+                className="
+                  flex h-full min-w-0 flex-col
+                  overflow-hidden border border-[#D8C9B7]
+                  bg-[#F5EFE3]
+                "
+              >
+                <img
+                  src={item.image}
+                  alt={item.title}
+                  className="aspect-8/7 w-full shrink-0 object-cover"
+                  loading="lazy"
+                />
+
+                <div className="flex flex-1 flex-col p-5 lg:p-7">
+                  <h2 className="font-display text-2xl font-medium leading-[1.2] text-[#28190F]! lg:text-3xl">
+                    {item.title}
+                  </h2>
+
+                  <p className="mt-4 font-serif text-[18px] font-medium italic leading-normal text-[#604531]!">
+                    {item.duration}
+                    <br />
+                    {item.price}
+                  </p>
+
+                  <span
+                    aria-hidden="true"
+                    className="my-5 h-px w-12 shrink-0 bg-[#BD9866]"
+                  />
+
+                  <p className="font-serif text-[18px] leading-[1.65] text-[#49301F]!">
+                    {item.description}
+                  </p>
+
+                  {"credit" in item && (
+                    <p className="mt-4 font-serif text-[18px] font-medium italic leading-[1.6] text-[#604531]!">
+                      {item.credit}
+                    </p>
+                  )}
+
+                  <div className="mt-auto pt-8">
+                    <RibbonButton
+                      onClick={() =>
+                        chooseService(item.id)
+                      }
+                    >
+                      Select Appointment
+                    </RibbonButton>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          {/* Appointment policy */}
+
+          <details className="mt-12 border-y border-[#BD9866] py-5">
+            <summary className="cursor-pointer font-serif text-xl text-[#28190F]!">
+              Appointment &amp; Cancellation Policy
+            </summary>
+
+            <p className="mt-4 font-serif text-lg text-[#49301F]!">
+              Please contact our team to confirm the
+              applicable cancellation and rescheduling
+              terms before booking.
+            </p>
+          </details>
+        </section>
+      ) : (
+        <section className="mx-auto max-w-280 px-4 pb-14 pt-5 sm:px-8 lg:pb-16 lg:pt-7">
+          {/* ==================================================
+              BOOKING PROGRESS
+          =================================================== */}
+
+          <nav
+            aria-label="Booking progress"
+            className="border-b border-[#D8C9B7] pb-4"
+          >
+            <ol className="flex flex-wrap items-center justify-center gap-x-2 gap-y-2 font-serif text-[13px] italic sm:gap-x-4 sm:text-base">
+              {steps.map((label, index) => {
+                const number = (index + 1) as Step;
+
+                return (
+                  <li
+                    key={label}
+                    className="flex items-center gap-2 sm:gap-4"
+                  >
+                    {index > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="text-[#947B5D]"
+                      >
+                        /
+                      </span>
+                    )}
+
+                    {number < step && !booked ? (
+                      <button
+                        type="button"
+                        onClick={() => goTo(number)}
+                        className="text-[#49301F]! hover:underline focus-visible:outline-2"
+                      >
+                        {label}
+                      </button>
+                    ) : (
+                      <span
+                        aria-current={
+                          number === step
+                            ? "step"
+                            : undefined
+                        }
+                        className={
+                          number === step
+                            ? "font-semibold text-[#28190F]!"
+                            : "text-[#6D5A49]!"
+                        }
+                      >
+                        {label}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+
+          <motion.div
+            key={booked ? "success" : step}
+            initial={{
+              opacity: reduceMotion ? 1 : 0,
+              y: reduceMotion ? 0 : 8,
             }}
             animate={{
               opacity: 1,
               y: 0,
             }}
             transition={{
-              duration: 0.8,
+              duration: reduceMotion ? 0 : 0.3,
             }}
-            className="w-full max-w-190 text-center"
           >
-            {/* SUCCESS ICON */}
+            {/* Booking heading */}
 
-            <div className="mx-auto mb-8 flex h-16 w-16 items-center justify-center rounded-full border border-[#9b7045]">
-              <Check
-                size={27}
-                strokeWidth={1.4}
-                className="text-[#8d6139]"
-              />
-            </div>
-
-            {/* EYEBROW */}
-
-            <p className="mb-5 text-[10px] uppercase tracking-[0.42em] text-[#946a43]">
-              {text(
-                "confirmation.eyebrow",
+            <header className="pb-7 pt-7 text-center sm:pb-9 sm:pt-9">
+              {booked && (
+                <Check
+                  className="mx-auto mb-3 h-10 w-10 rounded-full border border-[#BD9866] p-2 text-[#49301F]"
+                  aria-hidden="true"
+                />
               )}
-            </p>
 
-            {/* TITLE */}
+              <h1 className="font-display text-[30px] leading-tight text-[#28190F]! sm:text-4xl lg:text-[44px]">
+                {heading}
+              </h1>
 
-            <h1 className="font-serif text-5xl leading-[0.95] tracking-[-0.035em] sm:text-6xl lg:text-7xl">
-              {text(
-                "confirmation.titleLine1",
-              )}
-              <br />
-
-              <span className="italic">
-                {text(
-                  "confirmation.titleLine2",
-                )}
-              </span>
-            </h1>
-
-            {/* DIVIDER */}
-
-            <div className="mx-auto my-8 flex items-center justify-center gap-3">
-              <span className="h-px w-14 bg-[#a47b52]" />
-
-              <span className="h-1.5 w-1.5 rotate-45 border border-[#a47b52]" />
-
-              <span className="h-px w-14 bg-[#a47b52]" />
-            </div>
-
-            {/* MESSAGE */}
-
-            <p className="mx-auto max-w-140 font-serif text-base leading-7 text-[#625b54] sm:text-lg">
-              {text(
-                "confirmation.message",
-              ).replace(
-                "{{name}}",
-                formData.fullName,
-              )}
-            </p>
-
-            {/* REFERENCE BADGE */}
-
-            {bookedAppointment && (
-              <div className="mx-auto mt-6 inline-flex flex-col items-center gap-1 border border-[#c5a278] bg-[#fbf5eb] px-7 py-3">
-                <span className="text-[9px] uppercase tracking-[0.25em] text-[#946a43]">
-                  Booking Reference Number
-                </span>
-                <strong className="font-mono text-xl font-bold tracking-widest text-[#1e4a36]">
-                  {bookedAppointment.id}
-                </strong>
-                <span className="text-[10px] text-[#6b6257]">
-                  Status: <span className="font-semibold text-[#8c6039]">{bookedAppointment.status}</span>
-                </span>
-              </div>
-            )}
-
-            {/* SUMMARY */}
-
-            <div className="mx-auto mt-10 max-w-125 border border-[#d8cec1] bg-[#fbf9f5] p-7 text-left">
-              <p className="mb-5 text-[9px] uppercase tracking-[0.3em] text-[#946a43]">
-                {text(
-                  "summary.title",
-                )}
+              <p className="mt-2 font-serif text-lg text-[#49301F]! sm:text-xl">
+                {subtitle}
               </p>
+            </header>
 
-              <div className="space-y-4 text-sm">
-                {/* REFERENCE */}
+            {/* =================================================
+                SUCCESS CONFIRMATION
+            ================================================== */}
 
-                {bookedAppointment && (
-                  <div className="flex justify-between gap-5 border-b border-[#e4ddd4] pb-3">
-                    <span className="text-[#817970]">
-                      Booking Reference
-                    </span>
+            {booked ? (
+              <div
+                className={`${panelClass} mx-auto max-w-160 text-center`}
+              >
+                <p className="font-serif text-lg leading-relaxed">
+                  Thank you, {fullName}. Your request
+                  has been received. Our team will
+                  contact you to confirm your appointment.
+                </p>
 
-                    <span className="font-mono font-bold text-[#1e4a36]">
-                      {bookedAppointment.id}
-                    </span>
+                <dl className="mt-6 space-y-3 border-y border-[#D8C9B7] py-5 text-left font-serif text-base">
+                  <div className="flex justify-between gap-3">
+                    <dt>Booking reference</dt>
+
+                    <dd className="font-semibold break-all">
+                      {booked.id}
+                    </dd>
                   </div>
-                )}
 
-                {/* SERVICE */}
+                  <div className="flex justify-between gap-3">
+                    <dt>Service</dt>
 
-                <div className="flex justify-between gap-5 border-b border-[#e4ddd4] pb-3">
-                  <span className="text-[#817970]">
-                    {text(
-                      "summary.service",
-                    )}
-                  </span>
+                    <dd className="text-right">
+                      {service.title}
+                    </dd>
+                  </div>
 
-                  <span className="text-right">
-                    {selectedServiceData
-                      ? getServiceTitle(
-                          selectedServiceData.id,
-                        )
-                      : ""}
-                  </span>
-                </div>
+                  <div className="flex justify-between gap-3">
+                    <dt>Date &amp; time</dt>
 
-                {/* DATE */}
+                    <dd className="text-right">
+                      {selectedDate &&
+                        formatDate(selectedDate)}{" "}
+                      · {formatTime(selectedTime)}
+                    </dd>
+                  </div>
 
-                <div className="flex justify-between gap-5 border-b border-[#e4ddd4] pb-3">
-                  <span className="text-[#817970]">
-                    {text(
-                      "summary.date",
-                    )}
-                  </span>
+                  <div className="flex justify-between gap-3">
+                    <dt>Status</dt>
 
-                  <span>
-                    {selectedDate
-                      ? selectedDate.toLocaleDateString(
-                          locale,
+                    <dd className="capitalize">
+                      {booked.status}
+                    </dd>
+                  </div>
+                </dl>
+
+                <button
+                  type="button"
+                  className={`${editClass} mt-5`}
+                  onClick={() => {
+                    setBooked(null);
+                    setSelectedDate(null);
+                    setSelectedTime("");
+                    setForm(initialForm);
+                    goTo(1);
+                  }}
+                >
+                  Book another appointment
+                </button>
+              </div>
+            ) : (
+              <div className="grid items-stretch gap-4 md:grid-cols-[minmax(0,0.85fr)_minmax(0,1.45fr)]">
+                {/* Appointment summary */}
+
+                <AppointmentSummary
+                  service={service}
+                  selectedDate={selectedDate}
+                  selectedTime={selectedTime}
+                  step={step}
+                  onEdit={() =>
+                    goTo(step === 2 ? 1 : 2)
+                  }
+                />
+
+                {/* =============================================
+                    STEP 2 — DATE AND TIME
+                ============================================== */}
+
+                {step === 2 && (
+                  <section
+                    className={panelClass}
+                    aria-label="Choose date and time"
+                  >
+                    {/* Calendar navigation */}
+
+                    <div className="flex items-center justify-between gap-3 border-b border-[#D8C9B7] pb-3">
+                      <button
+                        type="button"
+                        aria-label="Previous month"
+                        disabled={currentMonth}
+                        onClick={() =>
+                          setMonth(
+                            (current) =>
+                              new Date(
+                                current.getFullYear(),
+                                current.getMonth() - 1,
+                                1,
+                              ),
+                          )
+                        }
+                        className="
+                          flex h-10 w-10 shrink-0
+                          items-center justify-center
+                          text-[#28190F]!
+                          hover:bg-[#E9DCCB]
+                          disabled:cursor-not-allowed
+                          disabled:opacity-30
+                        "
+                      >
+                        <ChevronLeft
+                          size={22}
+                          strokeWidth={1.4}
+                        />
+                      </button>
+
+                      <h2
+                        aria-live="polite"
+                        className="font-display text-2xl text-[#28190F]! sm:text-[28px]"
+                      >
+                        {month.toLocaleDateString(
+                          "en-GB",
                           {
-                            day: "numeric",
                             month: "long",
                             year: "numeric",
                           },
-                        )
-                      : ""}
-                  </span>
-                </div>
-
-                {/* TIME */}
-
-                <div className="flex justify-between gap-5 border-b border-[#e4ddd4] pb-3">
-                  <span className="text-[#817970]">
-                    {text(
-                      "summary.time",
-                    )}
-                  </span>
-
-                  <span>
-                    {selectedTime}
-                  </span>
-                </div>
-
-                {/* GUEST DETAILS */}
-
-                <div className="flex justify-between gap-5">
-                  <span className="text-[#817970]">
-                    Guest
-                  </span>
-
-                  <span className="text-right">
-                    {formData.fullName} ({formData.phone})
-                  </span>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        </section>
-      </main>
-    );
-  }
-
-  /* ============================================================
-     MAIN PAGE
-  ============================================================ */
-
-  return (
-    <main className="min-h-screen bg-[#f7f3ed] text-[#171514]">
-      <section className="px-4 py-8 sm:px-8 sm:py-12 lg:px-12 xl:px-20">
-        <div className="mx-auto grid max-w-375 overflow-hidden border border-[#ddd4ca] bg-ivory lg:grid-cols-[46%_54%]">
-
-          {/* =====================================================
-              LEFT IMAGE
-          ===================================================== */}
-
-          <div className="relative hidden min-h-212.5 overflow-hidden lg:block">
-            <img
-              src="/images/appointment1.png"
-              alt={text(
-                "images.mainAlt",
-              )}
-              className="absolute inset-0 h-full w-full object-cover"
-            />
-
-            <div className="absolute inset-0 bg-black/10" />
-
-            {/* BRAND */}
-
-            <div className="absolute left-8 top-8">
-              <p className="text-[9px] uppercase tracking-[0.42em] text-white">
-                {brandName[language]}
-              </p>
-            </div>
-
-            {/* VERTICAL LABEL */}
-
-            <div className="absolute left-7 top-1/2 -translate-y-1/2">
-              <div className="flex items-center gap-4">
-                <span className="h-px w-10 bg-white/70" />
-
-                <span className="-rotate-90 whitespace-nowrap text-[8px] uppercase tracking-[0.45em] text-white">
-                  {text(
-                    "image.privateAtelier",
-                  )}
-                </span>
-              </div>
-            </div>
-
-            {/* IMAGE CARD */}
-
-            <motion.div
-              initial={{
-                opacity: 0,
-                x: -25,
-              }}
-              animate={{
-                opacity: 1,
-                x: 0,
-              }}
-              transition={{
-                duration: 0.9,
-                delay: 0.25,
-              }}
-              className="absolute bottom-8 right-7 max-w-82.5 border border-white/40 bg-[#f4f1ec]/95 p-7 backdrop-blur-sm xl:bottom-10 xl:right-10"
-            >
-              <p className="mb-3 font-serif text-2xl leading-tight">
-                {text(
-                  "image.cardTitleLine1",
-                )}
-                <br />
-
-                <span className="italic">
-                  {text(
-                    "image.cardTitleLine2",
-                  )}
-                </span>
-              </p>
-
-              <p className="font-sans text-sm leading-6 text-[#5d5751]">
-                {text(
-                  "image.cardDescription",
-                )}
-              </p>
-            </motion.div>
-          </div>
-
-          {/* =====================================================
-              RIGHT PANEL
-          ===================================================== */}
-
-          <div className="flex min-h-212.5 flex-col px-7 py-10 sm:px-10 sm:py-12 lg:px-14 xl:px-20">
-
-            {/* HEADER */}
-
-            <div>
-              <p className="mb-4 text-[9px] uppercase tracking-[0.4em] text-[#936943]">
-                {text(
-                  "header.eyebrow",
-                )}
-              </p>
-
-              <h1 className="max-w-125 font-serif text-5xl leading-[0.9] tracking-[-0.04em] sm:text-6xl xl:text-[76px]">
-                {text(
-                  "header.titleLine1",
-                )}
-
-                <br />
-
-                <span className="italic">
-                  {text(
-                    "header.titleLine2",
-                  )}
-                </span>
-              </h1>
-
-              <p className="mt-6 font-serif text-base text-[#665f58] sm:text-lg">
-                {text(
-                  "header.subtitle",
-                )}
-              </p>
-            </div>
-
-            {/* PROGRESS */}
-
-            <div className="mt-10">
-              <div className="flex items-center gap-4">
-                <div className="h-px flex-1 bg-[#c9b7a3]">
-                  <motion.div
-                    animate={{
-                      width:
-                        step === 1
-                          ? "33%"
-                          : step === 2
-                          ? "66%"
-                          : "100%",
-                    }}
-                    transition={{
-                      duration: 0.5,
-                    }}
-                    className="h-full bg-[#8c6038]"
-                  />
-                </div>
-
-                <span className="whitespace-nowrap text-[9px] uppercase tracking-[0.28em] text-[#5f564e]">
-                  {text(
-                    "progress.step",
-                  )}{" "}
-                  {step}{" "}
-                  {text(
-                    "progress.of",
-                  )}{" "}
-                  3
-                </span>
-              </div>
-            </div>
-
-            {/* CONTENT */}
-
-            <div className="relative mt-12 flex-1">
-              <AnimatePresence mode="wait">
-
-                {/* =================================================
-                    STEP 1
-                ================================================= */}
-
-                {step === 1 && (
-                  <motion.div
-                    key="step-1"
-                    initial={{
-                      opacity: 0,
-                      x: 25,
-                    }}
-                    animate={{
-                      opacity: 1,
-                      x: 0,
-                    }}
-                    exit={{
-                      opacity: 0,
-                      x: -25,
-                    }}
-                    transition={{
-                      duration: 0.4,
-                    }}
-                  >
-                    <div className="mb-8">
-                      <p className="mb-2 text-[9px] uppercase tracking-[0.3em] text-[#916841]">
-                        {text(
-                          "step1.eyebrow",
-                        )}
-                      </p>
-
-                      <h2 className="font-serif text-3xl sm:text-4xl">
-                        {text(
-                          "step1.title",
                         )}
                       </h2>
+
+                      <button
+                        type="button"
+                        aria-label="Next month"
+                        onClick={() =>
+                          setMonth(
+                            (current) =>
+                              new Date(
+                                current.getFullYear(),
+                                current.getMonth() + 1,
+                                1,
+                              ),
+                          )
+                        }
+                        className="flex h-10 w-10 shrink-0 items-center justify-center text-[#28190F]! hover:bg-[#E9DCCB]"
+                      >
+                        <ChevronRight
+                          size={22}
+                          strokeWidth={1.4}
+                        />
+                      </button>
                     </div>
 
-                    {/* =================================================
-                        SERVICE CARDS
-                    ================================================= */}
+                    {/* Calendar weekdays */}
 
-                    <div className="space-y-4">
-                      {services.map(
-                        (service) => {
-                          const active =
-                            selectedService ===
-                            service.id;
+                    <div className="mt-4 grid grid-cols-7 gap-1 text-center">
+                      {weekdays.map((day) => (
+                        <span
+                          key={day}
+                          className="pb-2 font-serif text-sm text-[#6D5A49]!"
+                        >
+                          {day}
+                        </span>
+                      ))}
+
+                      {/* Calendar dates */}
+
+                      {calendarDays(month).map(
+                        (date, index) => {
+                          if (!date) {
+                            return (
+                              <div
+                                key={`empty-${index}`}
+                                aria-hidden="true"
+                              />
+                            );
+                          }
+
+                          const available =
+                            dateAvailable(date);
+
+                          const selected =
+                            selectedDateKey ===
+                            dateKey(date);
 
                           return (
-                            <motion.button
-                              key={service.id}
-                              type="button"
-                              onClick={() =>
-                                setSelectedService(
-                                  service.id,
-                                )
-                              }
-                              whileHover={{
-                                scale: 1.025,
-                                backgroundColor:
-                                  "#F0E1CF",
-                                borderColor:
-                                  "#9A6A3F",
-                              }}
-                              whileTap={{
-                                scale: 0.995,
-                              }}
-                              transition={{
-                                duration: 0.3,
-                                ease: "easeOut",
-                              }}
-                              className={`group relative w-full select-none overflow-hidden border p-5 text-left sm:p-6 ${
-                                active
-                                  ? "border-[#8d6038] bg-[#f3e9dc]"
-                                  : "border-[#d9d0c6] bg-transparent"
-                              }`}
+                            <div
+                              key={dateKey(date)}
+                              className="flex justify-center"
                             >
-                              {/* SUBTLE HOVER OVERLAY */}
-
-                              <motion.span
-                                initial={{
-                                  opacity: 0,
-                                }}
-                                whileHover={{
-                                  opacity: 1,
-                                }}
-                                transition={{
-                                  duration: 0.3,
-                                }}
-                                className="pointer-events-none absolute inset-0 bg-linear-to-r from-[#b98b61]/8 via-transparent to-[#b98b61]/5"
-                              />
-
-                              <div className="relative z-10 flex items-start justify-between gap-5">
-
-                                {/* CONTENT */}
-
-                                <div>
-                                  <div className="mb-2 flex items-center gap-3">
-                                    <span className="text-[9px] uppercase tracking-[0.25em] text-[#80644c] transition-colors duration-300 group-hover:text-[#6f472c]">
-                                      {getServiceLabel(
-                                        service.id,
-                                      )}
-                                    </span>
-
-                                    {active && (
-                                      <motion.span
-                                        initial={{
-                                          scale: 0,
-                                          opacity: 0,
-                                        }}
-                                        animate={{
-                                          scale: 1,
-                                          opacity: 1,
-                                        }}
-                                        className="h-1.5 w-1.5 rounded-full bg-[#8d6038]"
-                                      />
-                                    )}
-                                  </div>
-
-                                  {/* TITLE */}
-
-                                  <motion.h3
-                                    animate={{
-                                      color: active
-                                        ? "#68472E"
-                                        : "#171514",
-                                    }}
-                                    whileHover={{
-                                      color: "#6F472C",
-                                      fontWeight: 500,
-                                    }}
-                                    transition={{
-                                      duration: 0.25,
-                                    }}
-                                    className={`font-serif text-xl transition-all duration-300 sm:text-2xl ${
-                                      active
-                                        ? "font-medium"
-                                        : "font-normal"
-                                    }`}
-                                  >
-                                    {getServiceTitle(
-                                      service.id,
-                                    )}
-                                  </motion.h3>
-
-                                  {/* DESCRIPTION */}
-
-                                  <p className="mt-2 max-w-142.5 text-sm leading-6 text-[#69615a] transition-colors duration-300 group-hover:text-[#5f4a38]">
-                                    {getServiceDescription(
-                                      service.id,
-                                    )}
-                                  </p>
-                                </div>
-
-                                {/* CHECK CIRCLE */}
-
-                                <motion.div
-                                  animate={{
-                                    scale: active
-                                      ? 1.05
-                                      : 1,
-                                    backgroundColor:
-                                      active
-                                        ? "#8d6038"
-                                        : "rgba(0,0,0,0)",
-                                    borderColor:
-                                      active
-                                        ? "#8d6038"
-                                        : "#b9aaa0",
-                                  }}
-                                  whileHover={{
-                                    scale: 1.16,
-                                    backgroundColor:
-                                      "#8d6038",
-                                    borderColor:
-                                      "#8d6038",
-                                    color: "#ffffff",
-                                  }}
-                                  transition={{
-                                    duration: 0.3,
-                                    ease: "easeOut",
-                                  }}
-                                  className={`mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors duration-300 ${
-                                    active
-                                      ? "text-white"
-                                      : "text-transparent"
-                                  }`}
-                                >
-                                  <Check
-                                    size={13}
-                                    strokeWidth={1.8}
-                                  />
-                                </motion.div>
-                              </div>
-                            </motion.button>
+                              <button
+                                type="button"
+                                disabled={!available}
+                                onClick={() =>
+                                  chooseDate(date)
+                                }
+                                aria-label={formatDate(date)}
+                                aria-pressed={selected}
+                                aria-current={
+                                  dateKey(date) ===
+                                  dateKey(today)
+                                    ? "date"
+                                    : undefined
+                                }
+                                className={`
+                                  flex h-10 w-10
+                                  max-w-full
+                                  items-center justify-center
+                                  rounded-full
+                                  font-serif text-base
+                                  transition-colors
+                                  focus-visible:outline-2
+                                  focus-visible:outline-offset-2
+                                  sm:text-lg
+                                  ${
+                                    !available
+                                      ? "cursor-not-allowed text-[#9B8B7D]! line-through decoration-[#B6A795]"
+                                      : selected
+                                        ? "bg-[#49301F] text-[#F5EFE3]!"
+                                        : "text-[#28190F]! hover:bg-[#E6D4BD]"
+                                  }
+                                `}
+                              >
+                                {date.getDate()}
+                              </button>
+                            </div>
                           );
                         },
                       )}
                     </div>
-                  </motion.div>
-                )}
 
-                {/* =================================================
-                    STEP 2
-                ================================================= */}
+                    {/* Available appointment times */}
 
-                {step === 2 && (
-                  <motion.div
-                    key="step-2"
-                    initial={{
-                      opacity: 0,
-                      x: 25,
-                    }}
-                    animate={{
-                      opacity: 1,
-                      x: 0,
-                    }}
-                    exit={{
-                      opacity: 0,
-                      x: -25,
-                    }}
-                    transition={{
-                      duration: 0.4,
-                    }}
-                  >
-                    <div className="mb-8">
-                      <p className="mb-2 text-[9px] uppercase tracking-[0.3em] text-[#916841]">
-                        {text(
-                          "step2.eyebrow",
-                        )}
+                    <div className="mt-5 border-t border-[#D8C9B7] pt-5 text-center">
+                      <h2 className="font-display text-2xl text-[#28190F]!">
+                        Available times
+                      </h2>
+
+                      <p className="mt-1 font-serif text-base italic text-[#49301F]!">
+                        {selectedDate
+                          ? formatDate(selectedDate)
+                          : "Select a date to see available times."}
                       </p>
 
-                      <h2 className="font-serif text-3xl sm:text-4xl">
-                        {text(
-                          "step2.title",
-                        )}
-                      </h2>
-                    </div>
-
-                    {/* CALENDAR */}
-
-                    <div className="border border-[#d8cec4] bg-ivory p-5 sm:p-7">
-
-                      {/* CALENDAR HEADER */}
-
-                      <div className="mb-7 flex items-center justify-between border-b border-[#ded5cc] pb-5">
-                        <div className="flex items-center gap-3">
-                          <CalendarDays
-                            size={17}
-                            strokeWidth={1.3}
-                            className="text-[#8c6039]"
-                          />
-
-                          <div>
-                            <p className="font-serif text-2xl capitalize">
-                              {monthName}
-                            </p>
-
-                            <p className="mt-0.5 text-[8px] uppercase tracking-[0.25em] text-[#92867c]">
-                              {yearName}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={
-                              previousMonth
-                            }
-                            disabled={
-                              isCurrentMonth
-                            }
-                            aria-label={text(
-                              "calendar.previousMonth",
-                            )}
-                            title={text(
-                              "calendar.previousMonth",
-                            )}
-                            className={`flex h-9 w-9 items-center justify-center border transition-all ${
-                              isCurrentMonth
-                                ? "cursor-not-allowed border-[#e4ddd5] text-[#c7beb5]"
-                                : "border-[#d5c9be] text-[#544b44] hover:border-[#936943] hover:text-[#936943]"
-                            }`}
-                          >
-                            <ChevronLeft
-                              size={16}
-                              strokeWidth={1.3}
-                            />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={
-                              nextMonth
-                            }
-                            aria-label={text(
-                              "calendar.nextMonth",
-                            )}
-                            title={text(
-                              "calendar.nextMonth",
-                            )}
-                            className="flex h-9 w-9 items-center justify-center border border-[#d5c9be] text-[#544b44] transition-all hover:border-[#936943] hover:text-[#936943]"
-                          >
-                            <ChevronRight
-                              size={16}
-                              strokeWidth={1.3}
-                            />
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* WEEK DAYS */}
-
-                      <div className="mb-2 grid grid-cols-7">
-                        {weekDays.map(
-                          (day) => (
-                            <div
-                              key={day.key}
-                              className="py-2 text-center text-[8px] uppercase tracking-[0.18em] text-[#92867c]"
-                            >
-                              {day[language]}
-                            </div>
-                          ),
-                        )}
-                      </div>
-
-                      {/* DAYS */}
-
-                      <div className="grid grid-cols-7 border-l border-t border-[#e1d9d1]">
-                        {calendarDays.map(
-                          (
-                            {
-                              date,
-                              currentMonth,
-                            },
-                            index,
-                          ) => {
-                            const available =
-                              isDateAvailable(
-                                date,
-                              );
-
-                            const selected =
-                              isSameDay(
-                                selectedDate,
-                                date,
-                              );
-
-                            const todayDate =
-                              isSameDay(
-                                today,
-                                date,
-                              );
-
-                            return (
-                              <button
-                                key={`${date.toISOString()}-${index}`}
-                                type="button"
-                                disabled={
-                                  !currentMonth ||
-                                  !available
+                      {selectedDate && (
+                        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                          {slots.map((slot) => (
+                            <button
+                              key={slot.time}
+                              type="button"
+                              disabled={!slot.isAvailable}
+                              aria-pressed={
+                                slot.time === selectedTime
+                              }
+                              title={
+                                !slot.isAvailable
+                                  ? slot.reason
+                                  : undefined
+                              }
+                              onClick={() => {
+                                setSelectedTime(slot.time);
+                                setBookingError(null);
+                              }}
+                              className={`
+                                min-h-11 border
+                                font-serif text-lg
+                                transition-colors
+                                focus-visible:outline-2
+                                ${
+                                  !slot.isAvailable
+                                    ? "cursor-not-allowed border-[#D8C9B7] text-[#9B8B7D]! line-through"
+                                    : selectedTime === slot.time
+                                      ? "border-[#49301F] bg-[#49301F] text-[#F5EFE3]!"
+                                      : "border-[#B6A795] text-[#28190F]! hover:bg-[#E6D4BD]"
                                 }
-                                onClick={() => {
-                                  if (
-                                    available
-                                  ) {
-                                    setSelectedDate(
-                                      date,
-                                    );
-                                  }
-                                }}
-                                className={`relative flex aspect-square min-h-13 items-center justify-center border-b border-r border-[#e1d9d1] transition-all duration-200 sm:min-h-15.5 ${
-                                  !currentMonth
-                                    ? "cursor-default bg-[#f7f4ef] text-[#d1c9c1]"
-                                    : !available
-                                    ? "cursor-not-allowed bg-[#f8f5f1] text-[#c7beb6]"
-                                    : selected
-                                    ? "bg-[#eadcca] text-[#6f4c2f]"
-                                    : "bg-ivory text-[#2d2926] hover:bg-[#f1e8de]"
-                                }`}
-                              >
-                                <span
-                                  className={`font-serif text-base sm:text-lg ${
-                                    selected
-                                      ? "font-medium"
-                                      : ""
-                                  }`}
-                                >
-                                  {date.getDate()}
-                                </span>
+                              `}
+                            >
+                              {formatTime(slot.time)}
+                            </button>
+                          ))}
 
-                                {todayDate &&
-                                  currentMonth &&
-                                  !selected && (
-                                    <span className="absolute bottom-1.5 h-1 w-1 rounded-full bg-[#936943]" />
-                                  )}
-
-                                {date.getDay() ===
-                                  0 &&
-                                  currentMonth && (
-                                    <span className="absolute bottom-1 text-[6px] uppercase tracking-wider text-[#b2a69d]">
-                                      {text(
-                                        "calendar.closed",
-                                      )}
-                                    </span>
-                                  )}
-                              </button>
-                            );
-                          },
-                        )}
-                      </div>
-
-                      {/* LEGEND */}
-
-                      <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-[#ded5cc] pt-4">
-
-                        <div className="flex items-center gap-2">
-                          <span className="h-2.5 w-2.5 bg-[#eadcca]" />
-
-                          <span className="text-[8px] uppercase tracking-[0.15em] text-[#81776f]">
-                            {text(
-                              "calendar.legend.selected",
-                            )}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          <span className="h-2.5 w-2.5 border border-[#d5c9be] bg-ivory" />
-
-                          <span className="text-[8px] uppercase tracking-[0.15em] text-[#81776f]">
-                            {text(
-                              "calendar.legend.available",
-                            )}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          <span className="h-2.5 w-2.5 bg-[#eee9e4]" />
-
-                          <span className="text-[8px] uppercase tracking-[0.15em] text-[#a0968e]">
-                            {text(
-                              "calendar.legend.unavailable",
-                            )}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* TIME */}
-
-                    {selectedDate && (
-                      <div className="mt-8">
-                        <div className="mb-4 flex items-center gap-2">
-                          <Clock3
-                            size={15}
-                            strokeWidth={1.4}
-                            className="text-[#8c6039]"
-                          />
-
-                          <p className="text-[9px] uppercase tracking-[0.28em] text-[#625950]">
-                            {text(
-                              "time.available",
-                            )}
-                          </p>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                          {slotList.map(
-                            (slotItem) => {
-                              const time = slotItem.time;
-                              const active =
-                                effectiveSelectedTime ===
-                                time;
-                              const isSlotDisabled = !slotItem.isAvailable;
-
-                              return (
-                                <button
-                                  key={time}
-                                  type="button"
-                                  disabled={isSlotDisabled}
-                                  onClick={() =>
-                                    setSelectedTime(
-                                      time,
-                                    )
-                                  }
-                                  title={
-                                    slotItem.isBlockedByAdmin
-                                      ? "Time slot blocked by showroom"
-                                      : slotItem.isCapacityReached
-                                      ? "Time slot fully booked"
-                                      : "Available"
-                                  }
-                                  className={`flex flex-col items-center justify-center border px-4 py-3.5 text-sm transition-all duration-300 ${
-                                    isSlotDisabled
-                                      ? "cursor-not-allowed border-[#e8dfd6] bg-[#fbf8f5] text-[#b8aca1] opacity-60"
-                                      : active
-                                      ? "border-[#8c6039] bg-[#f1e5d7] font-medium text-[#68472e]"
-                                      : "border-[#d8cec4] hover:border-[#a78668]"
-                                  }`}
-                                >
-                                  <span>{time}</span>
-                                  {slotItem.isBlockedByAdmin ? (
-                                    <span className="mt-1 text-[8px] uppercase tracking-wider text-[#b04533]">
-                                      Blocked
-                                    </span>
-                                  ) : slotItem.isCapacityReached ? (
-                                    <span className="mt-1 text-[8px] uppercase tracking-wider text-[#9f5533]">
-                                      Fully Booked
-                                    </span>
-                                  ) : (
-                                    <span className="mt-1 text-[8px] tracking-wider text-[#697d70]">
-                                      Available
-                                    </span>
-                                  )}
-                                </button>
-                              );
-                            },
+                          {!slots.some(
+                            (slot) => slot.isAvailable,
+                          ) && (
+                            <p className="col-span-full font-serif text-sm">
+                              No available times.
+                              Please select another date.
+                            </p>
                           )}
                         </div>
-                      </div>
-                    )}
-
-                    {/* SELECTION */}
-
-                    <div className="mt-8 border-t border-[#ded5cc] pt-5">
-                      <p className="text-[9px] uppercase tracking-[0.25em] text-[#8c6a4d]">
-                        {text(
-                          "selection.title",
-                        )}
-                      </p>
-
-                      <p className="mt-2 font-serif text-lg">
-                        {selectedDate
-                          ? selectedDate.toLocaleDateString(
-                              locale,
-                              {
-                                day: "numeric",
-                                month: "long",
-                                year: "numeric",
-                              },
-                            )
-                          : text(
-                              "selection.selectDate",
-                            )}
-
-                        {selectedDate && (
-                          <>
-                            {" "}
-                            ·{" "}
-                            {effectiveSelectedTime}
-                          </>
-                        )}
-                      </p>
+                      )}
                     </div>
-                  </motion.div>
+
+                    {/* Continue */}
+
+                    <div className="mt-5 space-y-4 border-t border-[#D8C9B7] pt-5">
+                      {canContinue && selectedDate && (
+                        <p
+                          aria-live="polite"
+                          className="bg-[#EDE0CE] px-3 py-3 text-center font-serif text-base text-[#28190F]!"
+                        >
+                          {formatDate(selectedDate)}{" "}
+                          · {formatTime(selectedTime)}
+                        </p>
+                      )}
+
+                      {bookingError && (
+                        <p
+                          role="alert"
+                          className="font-serif text-sm text-[#8B382B]!"
+                        >
+                          {bookingError}
+                        </p>
+                      )}
+
+                      <RibbonButton
+                        disabled={!canContinue}
+                        onClick={() => goTo(3)}
+                      >
+                        Continue
+                      </RibbonButton>
+                    </div>
+                  </section>
                 )}
 
-                {/* =================================================
-                    STEP 3
-                ================================================= */}
+                {/* =============================================
+                    STEP 3 — CUSTOMER DETAILS
+                ============================================== */}
 
                 {step === 3 && (
-                  <motion.div
-                    key="step-3"
-                    initial={{
-                      opacity: 0,
-                      x: 25,
-                    }}
-                    animate={{
-                      opacity: 1,
-                      x: 0,
-                    }}
-                    exit={{
-                      opacity: 0,
-                      x: -25,
-                    }}
-                    transition={{
-                      duration: 0.4,
-                    }}
+                  <form
+                    className={panelClass}
+                    onSubmit={reviewDetails}
                   >
-                    <div className="mb-8">
-                      <p className="mb-2 text-[9px] uppercase tracking-[0.3em] text-[#916841]">
-                        {text(
-                          "step3.eyebrow",
-                        )}
-                      </p>
+                    <h2 className="mb-4 font-display text-2xl leading-tight text-[#28190F]! sm:text-[28px]">
+                      Personal information
+                    </h2>
 
-                      <h2 className="font-serif text-3xl sm:text-4xl">
-                        {text(
-                          "step3.title",
-                        )}
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="First name *">
+                        <input
+                          className={fieldClass}
+                          required
+                          autoComplete="given-name"
+                          value={form.firstName}
+                          onChange={(event) =>
+                            updateField(
+                              "firstName",
+                              event.target.value,
+                            )
+                          }
+                          placeholder="Enter your first name"
+                        />
+                      </Field>
+
+                      <Field label="Last name *">
+                        <input
+                          className={fieldClass}
+                          required
+                          autoComplete="family-name"
+                          value={form.lastName}
+                          onChange={(event) =>
+                            updateField(
+                              "lastName",
+                              event.target.value,
+                            )
+                          }
+                          placeholder="Enter your last name"
+                        />
+                      </Field>
+
+                      <div className="sm:col-span-2">
+                        <Field label="Email address *">
+                          <input
+                            className={fieldClass}
+                            type="email"
+                            required
+                            autoComplete="email"
+                            value={form.email}
+                            onChange={(event) =>
+                              updateField(
+                                "email",
+                                event.target.value,
+                              )
+                            }
+                            placeholder="Enter your email address"
+                          />
+                        </Field>
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <InternationalPhoneField
+                          country={form.phoneCountry}
+                          value={form.phone}
+                          onCountryChange={(country) =>
+                            updateField(
+                              "phoneCountry",
+                              country,
+                            )
+                          }
+                          onChange={(value) =>
+                            updateField("phone", value)
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    {/* Appointment preferences */}
+
+                    <div className="mt-5 border-t border-[#D8C9B7] pt-5">
+                      <h2 className="mb-4 font-display text-2xl leading-tight text-[#28190F]! sm:text-[28px]">
+                        Your appointment
                       </h2>
+
+                      <div className="space-y-3">
+                        {serviceId === "showroom" ? (
+                          <fieldset>
+                            <legend className="font-serif text-base font-medium">
+                              What are you looking for? *
+                            </legend>
+
+                            <p className="mb-2 font-serif text-sm italic text-[#6D5A49]!">
+                              Select all that apply.
+                            </p>
+
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              {interests.map((interest) => (
+                                <label
+                                  key={interest}
+                                  className="
+                                    flex min-h-10 cursor-pointer
+                                    items-center gap-2
+                                    border border-[#B6A795]
+                                    px-2.5 py-2
+                                    font-serif text-sm leading-snug
+                                    text-[#28190F]!
+                                    hover:bg-[#EDE0CE]
+                                  "
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={
+                                      form.interests.includes(
+                                        interest,
+                                      )
+                                    }
+                                    onChange={() =>
+                                      toggleInterest(interest)
+                                    }
+                                    className="h-4 w-4 shrink-0 accent-[#49301F]"
+                                  />
+
+                                  {interest}
+                                </label>
+                              ))}
+                            </div>
+                          </fieldset>
+                        ) : (
+                          <>
+                            <PremiumSelect
+                              label="Who are we styling?"
+                              placeholder="Select an option"
+                              options={stylingOptions}
+                              value={form.styling}
+                              onChange={(value) =>
+                                updateField(
+                                  "styling",
+                                  value,
+                                )
+                              }
+                              required
+                            />
+
+                            <Field label="Wedding date (optional)">
+                              <input
+                                className={fieldClass}
+                                type="date"
+                                min={dateKey(today)}
+                                value={form.weddingDate}
+                                onChange={(event) =>
+                                  updateField(
+                                    "weddingDate",
+                                    event.target.value,
+                                  )
+                                }
+                              />
+                            </Field>
+                          </>
+                        )}
+
+                        <PremiumSelect
+                          label="Number of accompanying guests"
+                          placeholder="Select number"
+                          options={guestOptions}
+                          value={form.guests}
+                          onChange={(value) =>
+                            updateField("guests", value)
+                          }
+                          required
+                        />
+
+                        <Field label="Anything you would like us to know? (optional)">
+                          <textarea
+                            className={`${fieldClass} min-h-23 resize-y`}
+                            rows={3}
+                            value={form.message}
+                            onChange={(event) =>
+                              updateField(
+                                "message",
+                                event.target.value,
+                              )
+                            }
+                            placeholder={
+                              serviceId === "signature"
+                                ? "Style preferences, dietary requirements or special requests…"
+                                : "Preferred styles, colours or special requests…"
+                            }
+                          />
+                        </Field>
+                      </div>
                     </div>
 
                     {bookingError && (
-                      <div className="mb-6 border border-[#e2a89c] bg-[#fff5f3] px-5 py-3 text-sm text-[#a03823]">
+                      <p
+                        role="alert"
+                        className="mt-4 font-serif text-sm text-[#8B382B]!"
+                      >
                         {bookingError}
-                      </div>
-                    )}
-
-                    <div className="space-y-7">
-
-                      {/* FULL NAME */}
-
-                      <div>
-                        <label
-                          htmlFor="fullName"
-                          className="mb-2 block text-[9px] uppercase tracking-[0.27em] text-[#4f4842]"
-                        >
-                          {text(
-                            "form.fullName.label",
-                          )}
-                        </label>
-
-                        <input
-                          id="fullName"
-                          type="text"
-                          value={
-                            formData.fullName
-                          }
-                          onChange={(
-                            event,
-                          ) =>
-                            updateField(
-                              "fullName",
-                              event.target
-                                .value,
-                            )
-                          }
-                          placeholder={text(
-                            "form.fullName.placeholder",
-                          )}
-                          className="w-full border-0 border-b border-[#cfc4b9] bg-transparent px-0 py-3 font-serif text-base outline-none placeholder:text-[#a59a91] focus:border-[#8c6039]"
-                        />
-                      </div>
-
-                      {/* EMAIL */}
-
-                      <div>
-                        <label
-                          htmlFor="email"
-                          className="mb-2 block text-[9px] uppercase tracking-[0.27em] text-[#4f4842]"
-                        >
-                          {text(
-                            "form.email.label",
-                          )}
-                        </label>
-
-                        <input
-                          id="email"
-                          type="email"
-                          value={
-                            formData.email
-                          }
-                          onChange={(
-                            event,
-                          ) =>
-                            updateField(
-                              "email",
-                              event.target
-                                .value,
-                            )
-                          }
-                          placeholder={text(
-                            "form.email.placeholder",
-                          )}
-                          className="w-full border-0 border-b border-[#cfc4b9] bg-transparent px-0 py-3 font-serif text-base outline-none placeholder:text-[#a59a91] focus:border-[#8c6039]"
-                        />
-                      </div>
-
-                      {/* PHONE */}
-
-                      <div>
-                        <label
-                          htmlFor="phone"
-                          className="mb-2 block text-[9px] uppercase tracking-[0.27em] text-[#4f4842]"
-                        >
-                          {text(
-                            "form.phone.label",
-                          )}
-                        </label>
-
-                        <input
-                          id="phone"
-                          type="tel"
-                          value={
-                            formData.phone
-                          }
-                          onChange={(
-                            event,
-                          ) =>
-                            updateField(
-                              "phone",
-                              event.target
-                                .value,
-                            )
-                          }
-                          placeholder={text(
-                            "form.phone.placeholder",
-                          )}
-                          className="w-full border-0 border-b border-[#cfc4b9] bg-transparent px-0 py-3 font-serif text-base outline-none placeholder:text-[#a59a91] focus:border-[#8c6039]"
-                        />
-                      </div>
-
-                      {/* MESSAGE */}
-
-                      <div>
-                        <label
-                          htmlFor="message"
-                          className="mb-2 block text-[9px] uppercase tracking-[0.27em] text-[#4f4842]"
-                        >
-                          {text(
-                            "form.message.label",
-                          )}
-                        </label>
-
-                        <textarea
-                          id="message"
-                          value={
-                            formData.message
-                          }
-                          onChange={(
-                            event,
-                          ) =>
-                            updateField(
-                              "message",
-                              event.target
-                                .value,
-                            )
-                          }
-                          placeholder={text(
-                            "form.message.placeholder",
-                          )}
-                          rows={3}
-                          className="w-full resize-none border-0 border-b border-[#cfc4b9] bg-transparent px-0 py-3 font-serif text-base outline-none placeholder:text-[#a59a91] focus:border-[#8c6039]"
-                        />
-                      </div>
-                    </div>
-
-                    {/* SUMMARY */}
-
-                    <div className="mt-8 border border-[#ddd3c9] bg-[#f6f0e8] p-5">
-                      <p className="mb-4 text-[9px] uppercase tracking-[0.28em] text-[#8c6546]">
-                        {text(
-                          "summary.title",
-                        )}
                       </p>
-
-                      <div className="grid gap-3 text-sm sm:grid-cols-3">
-
-                        {/* SERVICE */}
-
-                        <div>
-                          <span className="block text-[8px] uppercase tracking-[0.2em] text-[#91857b]">
-                            {text(
-                              "summary.service",
-                            )}
-                          </span>
-
-                          <span className="mt-1 block font-serif">
-                            {selectedServiceData
-                              ? getServiceTitle(
-                                  selectedServiceData.id,
-                                )
-                              : ""}
-                          </span>
-                        </div>
-
-                        {/* DATE */}
-
-                        <div>
-                          <span className="block text-[8px] uppercase tracking-[0.2em] text-[#91857b]">
-                            {text(
-                              "summary.date",
-                            )}
-                          </span>
-
-                          <span className="mt-1 block font-serif">
-                            {selectedDate
-                              ? selectedDate.toLocaleDateString(
-                                  locale,
-                                  {
-                                    day: "numeric",
-                                    month: "short",
-                                  },
-                                )
-                              : ""}
-                          </span>
-                        </div>
-
-                        {/* TIME */}
-
-                        <div>
-                          <span className="block text-[8px] uppercase tracking-[0.2em] text-[#91857b]">
-                            {text(
-                              "summary.time",
-                            )}
-                          </span>
-
-                          <span className="mt-1 block font-serif">
-                            {effectiveSelectedTime}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {/* =================================================
-                NAVIGATION
-            ================================================= */}
-
-            <div className="mt-10 flex items-center justify-between border-t border-[#ded5cc] pt-7">
-              {step > 1 ? (
-                <button
-                  type="button"
-                  onClick={goBack}
-                  className="group flex items-center gap-3 text-[9px] uppercase tracking-[0.28em] text-[#403a35] transition-colors hover:text-[#8b603a]"
-                >
-                  <ArrowLeft
-                    size={14}
-                    strokeWidth={1.3}
-                    className="transition-transform group-hover:-translate-x-1"
-                  />
-
-                  {text(
-                    "navigation.back",
-                  )}
-                </button>
-              ) : (
-                <div />
-              )}
-
-              <button
-                type="button"
-                onClick={goNext}
-                disabled={
-                  submitting ||
-                  (step === 2 &&
-                    !selectedDate) ||
-                  (step === 3 &&
-                    !canContinueStepThree)
-                }
-                className={`group flex items-center gap-5 px-7 py-4 text-[9px] uppercase tracking-[0.27em] transition-all duration-300 ${
-                  submitting ||
-                  (step === 2 &&
-                    !selectedDate) ||
-                  (step === 3 &&
-                    !canContinueStepThree)
-                    ? "cursor-not-allowed bg-[#c9c1ba] text-white/70"
-                    : "bg-[#171514] text-white hover:bg-[#8b603a]"
-                }`}
-              >
-                {step === 3
-                  ? submitting
-                    ? "Submitting..."
-                    : text(
-                        "navigation.confirm",
-                      )
-                  : text(
-                      "navigation.next",
                     )}
 
-                {step === 3 ? (
-                  <Check
-                    size={15}
-                    strokeWidth={1.5}
-                  />
-                ) : (
-                  <ArrowRight
-                    size={15}
-                    strokeWidth={1.5}
-                    className="transition-transform group-hover:translate-x-1"
-                  />
+                    <div className="mt-5">
+                      <RibbonButton type="submit">
+                        Continue
+                      </RibbonButton>
+                    </div>
+                  </form>
                 )}
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
 
-      {/* =========================================================
-          MOBILE IMAGE
-      ========================================================= */}
+                {/* =============================================
+                    STEP 4 — REVIEW APPOINTMENT
+                ============================================== */}
 
-      <section className="px-4 pb-10 sm:px-8 lg:hidden">
-        <div className="relative h-120 overflow-hidden">
-          <img
-            src="/images/appointment1.png"
-            alt={text(
-              "images.mobileAlt",
-            )}
-            className="h-full w-full object-cover"
-          />
+                {step === 4 && (
+                  <section className={panelClass}>
+                    <h2 className="font-display text-2xl text-[#28190F]! sm:text-[28px]">
+                      Review your details
+                    </h2>
 
-          <div className="absolute inset-0 bg-black/10" />
+                    <dl className="mt-4 space-y-3 font-serif text-base">
+                      {[
+                        ["Name", fullName],
 
-          <div className="absolute bottom-5 left-5 right-5 border border-white/40 bg-[#f4f1ec]/95 p-6 backdrop-blur-sm">
-            <p className="font-serif text-2xl">
-              {text(
-                "image.cardTitleLine1",
-              )}{" "}
+                        ["Email address", form.email],
 
-              <span className="italic">
-                {text(
-                  "image.cardTitleLine2",
+                        [
+                          "Phone number",
+                          internationalPhone,
+                        ],
+
+                        [
+                          serviceId === "showroom"
+                            ? "Looking for"
+                            : "Styling",
+
+                          serviceId === "showroom"
+                            ? form.interests.join(", ")
+                            : form.styling,
+                        ],
+
+                        ...(
+                          form.weddingDate &&
+                          serviceId !== "showroom"
+                            ? [
+                                [
+                                  "Wedding date",
+                                  form.weddingDate,
+                                ],
+                              ]
+                            : []
+                        ),
+
+                        [
+                          "Accompanying guests",
+                          form.guests,
+                        ],
+
+                        ...(
+                          form.message.trim()
+                            ? [
+                                [
+                                  "Additional requests",
+                                  form.message,
+                                ],
+                              ]
+                            : []
+                        ),
+                      ].map(([label, value]) => (
+                        <div
+                          key={label}
+                          className="border-b border-[#D8C9B7] pb-3"
+                        >
+                          <dt className="text-sm text-[#6D5A49]!">
+                            {label}
+                          </dt>
+
+                          <dd className="mt-1 wrap-break-word whitespace-pre-wrap text-[#28190F]!">
+                            {value}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+
+                    <button
+                      type="button"
+                      className={`${editClass} mt-4`}
+                      onClick={() => goTo(3)}
+                    >
+                      Edit your details
+                    </button>
+
+                    <p className="mt-5 font-serif text-sm leading-relaxed text-[#49301F]!">
+                      Our team will contact you to
+                      confirm your request.{" "}
+
+                      {serviceId === "signature" &&
+                        "The appointment fee is CHF 80; no online payment is collected here."}
+                    </p>
+
+                    {bookingError && (
+                      <p
+                        role="alert"
+                        className="mt-3 font-serif text-sm text-[#8B382B]!"
+                      >
+                        {bookingError}
+                      </p>
+                    )}
+
+                    <div className="mt-5">
+                      <RibbonButton
+                        disabled={submitting}
+                        onClick={submitAppointment}
+                      >
+                        {submitting
+                          ? "Submitting…"
+                          : "Confirm Appointment"}
+                      </RibbonButton>
+                    </div>
+                  </section>
                 )}
-              </span>
-            </p>
-
-            <p className="mt-2 text-sm leading-6 text-[#5d5751]">
-              {text(
-                "image.mobileDescription",
-              )}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* =========================================================
-          BOTTOM MESSAGE
-      ========================================================= */}
-
-      <section className="border-t border-[#ded5cc] bg-[#f1ece5] px-6 py-16 sm:px-10 sm:py-20">
-        <div className="mx-auto max-w-225 text-center">
-          <p className="mb-4 text-[9px] uppercase tracking-[0.4em] text-[#936943]">
-            {shortBrandName[language]}
-          </p>
-
-          <h2 className="font-serif text-4xl leading-tight tracking-tight sm:text-5xl">
-            {text(
-              "bottom.titleLine1",
+              </div>
             )}
+          </motion.div>
+        </section>
+      )}
 
-            <br />
-
-            <span className="italic">
-              {text(
-                "bottom.titleLine2",
-              )}
-            </span>
-          </h2>
-
-          <div className="mx-auto my-7 flex items-center justify-center gap-3">
-            <span className="h-px w-12 bg-[#a37a51]" />
-
-            <span className="h-1.5 w-1.5 rotate-45 border border-[#a37a51]" />
-
-            <span className="h-px w-12 bg-[#a37a51]" />
-          </div>
-
-          <p className="mx-auto max-w-162.5 font-serif text-base leading-7 text-[#696159]">
-            {text(
-              "bottom.description",
-            )}
-          </p>
-        </div>
-      </section>
+      {/* Header and Footer are rendered globally in App.tsx */}
     </main>
   );
 }
-
-export default AppointmentPage;

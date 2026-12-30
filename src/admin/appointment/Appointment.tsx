@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CalendarClock,
   Check,
@@ -36,12 +36,13 @@ import "./appointment.css";
 ============================================================ */
 
 function StatusBadge({ status }: { status: AppointmentStatus }) {
-  const statusClass = {
+  const classes: Record<string, string> = {
     Pending: "mc-apt-status-pending",
     Accepted: "mc-apt-status-accepted",
     Rejected: "mc-apt-status-rejected",
     "Modification Requested": "mc-apt-status-modification",
-  }[status];
+  };
+  const statusClass = classes[status] ?? "";
 
   return (
     <span className={`mc-apt-status ${statusClass}`}>
@@ -76,6 +77,36 @@ export default function AppointmentPage() {
   const [proposedDate, setProposedDate] = useState("");
   const [proposedTime, setProposedTime] = useState("");
   const [actionError, setActionError] = useState("");
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date());
+  const todayDate = ["year", "month", "day"]
+    .map((part) => today.find((item) => item.type === part)?.value ?? "")
+    .join("-");
+  const proposedSlots = proposedDate && modifyItem
+    ? getSlotsForDate(proposedDate, appointments.filter((a) => a.id !== modifyItem.id), availability)
+        .filter((slot) => slot.isAvailable)
+    : [];
+
+  useEffect(() => {
+    function onEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setAcceptItem(null);
+      setRejectItem(null);
+      setModifyItem(null);
+      setDetailsItem(null);
+      setActionError("");
+    }
+    document.addEventListener("keydown", onEscape);
+    return () => document.removeEventListener("keydown", onEscape);
+  }, []);
+
+  function canAccept(item: Appointment) {
+    if (!appointments.some((a) => a.id === item.id && a.status === "Pending")) return false;
+    return item.date >= todayDate && Boolean(getSlotsForDate(
+      item.date, appointments.filter((a) => a.id !== item.id), availability,
+    ).find((slot) => slot.time === item.time && slot.isAvailable));
+  }
 
   /* ==========================================================
      FILTERED APPOINTMENTS
@@ -92,7 +123,9 @@ export default function AppointmentPage() {
         item.date,
         item.time,
         item.status,
-      ].some((val) => val.toLowerCase().includes(query));
+        item.email,
+        item.phone,
+      ].some((val) => String(val ?? "").toLowerCase().includes(query));
 
       const matchesTab = filterTab === "ALL" || item.status === filterTab;
 
@@ -106,6 +139,10 @@ export default function AppointmentPage() {
 
   function handleConfirmAccept() {
     if (!acceptItem) return;
+    if (!canAccept(acceptItem)) {
+      setActionError("This request or time slot is no longer available. Please propose another time.");
+      return;
+    }
     const res = acceptAppointment(acceptItem.id);
     if (!res.success) {
       setActionError(res.error || "Failed to accept appointment.");
@@ -150,6 +187,16 @@ export default function AppointmentPage() {
     const trimmedReason = modifyReason.trim();
     if (!trimmedReason) {
       setActionError("Please provide an explanation for the customer.");
+      return;
+    }
+
+    if (Boolean(proposedDate) !== Boolean(proposedTime)) {
+      setActionError("Select both a proposed date and time, or leave both empty.");
+      return;
+    }
+    if (proposedDate && (proposedDate < todayDate ||
+        !proposedSlots.some((slot) => slot.time === proposedTime))) {
+      setActionError("The proposed time is no longer available. Choose another slot.");
       return;
     }
 
@@ -352,6 +399,8 @@ export default function AppointmentPage() {
                             title="Reject appointment"
                             onClick={() => {
                               setActionError("");
+                              setRejectionReason("Requested time unavailable");
+                              setCustomRejectReason("");
                               setRejectItem(item);
                             }}
                           >
@@ -366,6 +415,9 @@ export default function AppointmentPage() {
                             title="Ask to modify date or time"
                             onClick={() => {
                               setActionError("");
+                              setModifyReason("");
+                              setProposedDate("");
+                              setProposedTime("");
                               setModifyItem(item);
                             }}
                           >
@@ -460,41 +512,15 @@ export default function AppointmentPage() {
               </div>
             </div>
 
-            {/* CAPACITY WARNING IF ALREADY FULL */}
-            {(() => {
-              const slots = getSlotsForDate(
-                acceptItem.date,
-                appointments.filter((a) => a.id !== acceptItem.id),
-                availability,
-              );
-              const targetSlot = slots.find((s) => s.time === acceptItem.time);
-              if (targetSlot && targetSlot.bookedCount >= targetSlot.maxCapacity) {
-                return (
-                  <div
-                    style={{
-                      background: "#fff2e8",
-                      border: "1px solid #f0be9d",
-                      borderRadius: 8,
-                      padding: "10px 14px",
-                      color: "#974b2c",
-                      fontSize: 12,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                      marginBottom: 16,
-                    }}
-                  >
-                    <AlertCircle size={16} />
-                    Note: This slot already has {targetSlot.bookedCount} booked
-                    appointment. Accepting will exceed standard capacity.
-                  </div>
-                );
-              }
-              return null;
-            })()}
+            {!canAccept(acceptItem) && (
+              <p role="alert" style={{ color: "#974b2c", marginBottom: 16 }}>
+                <AlertCircle size={16} /> This time is unavailable or at capacity.
+                Please propose another date or time.
+              </p>
+            )}
 
             {actionError && (
-              <p style={{ color: "#9c412f", fontSize: 12, marginBottom: 12 }}>
+              <p role="alert" style={{ color: "#9c412f", fontSize: 12, marginBottom: 12 }}>
                 {actionError}
               </p>
             )}
@@ -510,6 +536,7 @@ export default function AppointmentPage() {
               <button
                 type="button"
                 className="mc-apt-dialog-confirm-accept"
+                disabled={!canAccept(acceptItem)}
                 onClick={handleConfirmAccept}
               >
                 Confirm Acceptance
@@ -598,7 +625,7 @@ export default function AppointmentPage() {
             )}
 
             {actionError && (
-              <p style={{ color: "#9c412f", fontSize: 12, marginBottom: 12 }}>
+              <p role="alert" style={{ color: "#9c412f", fontSize: 12, marginBottom: 12 }}>
                 {actionError}
               </p>
             )}
@@ -683,8 +710,13 @@ export default function AppointmentPage() {
                 <input
                   id="proposed-date"
                   type="date"
+                  min={todayDate}
                   value={proposedDate}
-                  onChange={(e) => setProposedDate(e.target.value)}
+                  onChange={(e) => {
+                    setProposedDate(e.target.value);
+                    setProposedTime("");
+                    setActionError("");
+                  }}
                 />
               </div>
 
@@ -693,12 +725,13 @@ export default function AppointmentPage() {
                 <select
                   id="proposed-time"
                   value={proposedTime}
-                  onChange={(e) => setProposedTime(e.target.value)}
+                  disabled={!proposedDate}
+                  onChange={(e) => { setProposedTime(e.target.value); setActionError(""); }}
                 >
                   <option value="">No specific time proposed</option>
-                  {availability.standardTimeSlots.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
+                  {proposedSlots.map((slot) => (
+                    <option key={slot.time} value={slot.time}>
+                      {slot.time}
                     </option>
                   ))}
                 </select>
@@ -706,7 +739,7 @@ export default function AppointmentPage() {
             </div>
 
             {actionError && (
-              <p style={{ color: "#9c412f", fontSize: 12, marginBottom: 12 }}>
+              <p role="alert" style={{ color: "#9c412f", fontSize: 12, marginBottom: 12 }}>
                 {actionError}
               </p>
             )}

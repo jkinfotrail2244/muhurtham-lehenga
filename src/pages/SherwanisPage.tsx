@@ -1,1678 +1,1260 @@
 import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import {
   ArrowUpRight,
   ChevronDown,
-  SlidersHorizontal,
+  Check,
 } from "lucide-react";
+
 import {
   Link,
   useLocation,
   useSearchParams,
 } from "react-router-dom";
-import { motion } from "framer-motion";
-import { useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
+
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+} from "framer-motion";
+
 import {
   usePublishedProducts,
   getProductSlug,
 } from "../admin/services/productService";
 
-/* ============================================================
+/* ==========================================================
    TYPES
-============================================================ */
+========================================================== */
 
-type Category =
-  | "all"
-  | "groom"
-  | "occasion";
+type Category = "all" | "groom" | "occasion";
 
-type SupportedLanguage =
-  | "en"
-  | "fr"
-  | "de"
-  | "it";
+type SortOption = "newest" | "oldest" | "featured";
 
-type SortOption =
-  | "newest"
-  | "oldest"
-  | "featured";
-
-type Sherwani = {
-  id: number | string;
-  number: string;
-  translationKey?: string;
+type SherwaniItem = {
+  id: string | number;
   slug: string;
   category: Exclude<Category, "all">;
   image: string;
-  featured?: boolean;
   name: string;
   description: string;
-  price?: number;
+  featured: boolean;
 };
 
-/* ============================================================
-   CATEGORY FALLBACKS
-============================================================ */
+/* ==========================================================
+   CATEGORY CONFIGURATION
+========================================================== */
 
-const categoryFallbacks: Record<
+const categories: {
+  key: Category;
+  label: string;
+  path: string;
+}[] = [
+  {
+    key: "all",
+    label: "All Sherwanis",
+    path: "/en/sherwanis",
+  },
+  {
+    key: "groom",
+    label: "Groom Sherwanis",
+    path: "/en/sherwanis/groom",
+  },
+  {
+    key: "occasion",
+    label: "Occasion Sherwanis",
+    path: "/en/sherwanis/occasion",
+  },
+];
+
+/* ==========================================================
+   HERO CONTENT
+
+   Each category uses its own PNG background image.
+========================================================== */
+
+const heroContent: Record<
   Category,
-  Record<SupportedLanguage, string>
-> = {
-  all: {
-    en: "All",
-    fr: "Tous",
-    de: "Alle",
-    it: "Tutti",
-  },
-
-  groom: {
-    en: "Groom",
-    fr: "Marié",
-    de: "Bräutigam",
-    it: "Sposo",
-  },
-
-  occasion: {
-    en: "Occasion",
-    fr: "Cérémonie",
-    de: "Anlass",
-    it: "Occasione",
-  },
-};
-
-/* ============================================================
-   PRODUCT TRANSLATION FALLBACKS
-============================================================ */const productFallbacks: Record<
-  string,
   {
-    title: Record<SupportedLanguage, string>;
-    category: Record<SupportedLanguage, string>;
-    description: Record<
-      SupportedLanguage,
-      string
-    >;
-  }
-> = {
-  ivoryHeritage: {
-    title: {
-      en: "Ivory Heritage",
-      fr: "Héritage Ivoire",
-      de: "Elfenbein Heritage",
-      it: "Eredità d'Avorio",
-    },
-
-    category: {
-      en: "Groom",
-      fr: "Marié",
-      de: "Bräutigam",
-      it: "Sposo",
-    },
-
-    description: {
-      en: "A refined expression of timeless elegance.",
-      fr: "Une expression raffinée d'une élégance intemporelle.",
-      de: "Ein raffinierter Ausdruck zeitloser Eleganz.",
-      it: "Una raffinata espressione di eleganza senza tempo.",
-    },
-  },
-
-  royalSand: {
-    title: {
-      en: "Royal Sand",
-      fr: "Sable Royal",
-      de: "Royal Sand",
-      it: "Sabbia Reale",
-    },
-
-    category: {
-      en: "Groom",
-      fr: "Marié",
-      de: "Bräutigam",
-      it: "Sposo",
-    },
-
-    description: {
-      en: "Warm sand tones for sophisticated celebrations.",
-      fr: "Des tons sable chaleureux pour des célébrations sophistiquées.",
-      de: "Warme Sandtöne für stilvolle Feierlichkeiten.",
-      it: "Calde tonalità sabbia per celebrazioni sofisticate.",
-    },
-  },
-
-  midnightEmbroidery: {
-    title: {
-      en: "Midnight Embroidery",
-      fr: "Broderie Bleu Nuit",
-      de: "Mitternachtsstickerei",
-      it: "Ricamo Mezzanotte",
-    },
-
-    category: {
-      en: "Groom",
-      fr: "Marié",
-      de: "Bräutigam",
-      it: "Sposo",
-    },
-
-    description: {
-      en: "Deep tones with considered embroidered detail.",
-      fr: "Des tons profonds rehaussés de détails brodés raffinés.",
-      de: "Tiefe Farbtöne mit sorgfältig ausgearbeiteten Stickdetails.",
-      it: "Tonalità profonde con raffinati dettagli ricamati.",
-    },
-  },
-
-  champagneClassic: {
-    title: {
-      en: "Champagne Classic",
-      fr: "Champagne Classique",
-      de: "Champagner Klassik",
-      it: "Champagne Classico",
-    },
-
-    category: {
-      en: "Occasion",
-      fr: "Cérémonie",
-      de: "Anlass",
-      it: "Occasione",
-    },
-
-    description: {
-      en: "A warm champagne expression for elegant evenings.",
-      fr: "Une expression champagne chaleureuse pour les soirées élégantes.",
-      de: "Ein warmer Champagnerton für elegante Abende.",
-      it: "Una calda tonalità champagne per serate eleganti.",
-    },
-  },
-
-  regalIvory: {
-    title: {
-      en: "Regal Ivory",
-      fr: "Ivoire Royal",
-      de: "Königliches Elfenbein",
-      it: "Avorio Regale",
-    },
-
-    category: {
-      en: "Groom",
-      fr: "Marié",
-      de: "Bräutigam",
-      it: "Sposo",
-    },
-
-    description: {
-      en: "Traditional detailing with contemporary refinement.",
-      fr: "Des détails traditionnels avec une sophistication contemporaine.",
-      de: "Traditionelle Details mit zeitgemäßer Raffinesse.",
-      it: "Dettagli tradizionali con raffinatezza contemporanea.",
-    },
-  },
-
-  mochaTextured: {
-    title: {
-      en: "Mocha Textured",
-      fr: "Texture Moka",
-      de: "Mokka Textur",
-      it: "Texture Moka",
-    },
-
-    category: {
-      en: "Occasion",
-      fr: "Cérémonie",
-      de: "Anlass",
-      it: "Occasione",
-    },
-
-    description: {
-      en: "Rich mocha tones with understated texture.",
-      fr: "Des tons moka riches avec une texture subtile.",
-      de: "Satte Mokkatöne mit dezenter Textur.",
-      it: "Ricche tonalità moka con una texture discreta.",
-    },
-  },
-
-  classicBeige: {
-    title: {
-      en: "Classic Beige",
-      fr: "Beige Classique",
-      de: "Klassisches Beige",
-      it: "Beige Classico",
-    },
-
-    category: {
-      en: "Occasion",
-      fr: "Cérémonie",
-      de: "Anlass",
-      it: "Occasione",
-    },
-
-    description: {
-      en: "Quietly luxurious tailoring for every occasion.",
-      fr: "Une coupe subtilement luxueuse pour chaque occasion.",
-      de: "Dezent luxuriöse Schneiderkunst für jeden Anlass.",
-      it: "Una sartoria discretamente lussuosa per ogni occasione.",
-    },
-  },
-
-  royalCharcoal: {
-    title: {
-      en: "Royal Charcoal",
-      fr: "Charbon Royal",
-      de: "Royal Anthrazit",
-      it: "Carbone Reale",
-    },
-
-    category: {
-      en: "Groom",
-      fr: "Marié",
-      de: "Bräutigam",
-      it: "Sposo",
-    },
-
-    description: {
-      en: "A commanding silhouette for the modern groom.",
-      fr: "Une silhouette affirmée pour le marié moderne.",
-      de: "Eine ausdrucksstarke Silhouette für den modernen Bräutigam.",
-      it: "Una silhouette decisa per lo sposo moderno.",
-    },
-  },
-};
-/* ============================================================
-   PAGE FALLBACK TRANSLATIONS
-============================================================ */
-
-const pageFallbacks: Record<
-  SupportedLanguage,
-  {
-    eyebrow: string;
     title: string;
     description: string;
-
-    filter: string;
-    sort: string;
-
-    newest: string;
-    oldest: string;
-    featured: string;
-
-    pieces: string;
-    featuredBadge: string;
-    view: string;
-
-    philosophy: string;
-    philosophyTitle: string;
-    philosophyDescription: string;
-
-    appointmentEyebrow: string;
-    appointmentTitle: string;
-    appointmentButton: string;
-
-    emptyEyebrow: string;
-    emptyTitle: string;
-    viewAll: string;
+    image: string;
   }
 > = {
-  en: {
-    eyebrow: "The Sherwani Edit",
+  all: {
     title: "Sherwanis",
     description:
       "A considered selection of refined Indian sherwanis, chosen for their craftsmanship, character and timeless elegance.",
-
-    filter: "Filter",
-    sort: "Sort",
-
-    newest: "New Arrivals",
-    oldest: "Oldest",
-    featured: "Featured",
-
-    pieces: "Pieces",
-    featuredBadge: "Featured",
-    view: "View",
-
-    philosophy: "Muhurtham Philosophy",
-    philosophyTitle:
-      "Elegance that lives beyond the occasion.",
-    philosophyDescription:
-      "Every piece is selected with an appreciation for detail, proportion and timeless Indian craftsmanship — creating a collection that feels considered today and cherished tomorrow.",
-
-    appointmentEyebrow: "Your Muhurtham",
-    appointmentTitle:
-      "Find the piece made for your moment.",
-    appointmentButton:
-      "Book an Appointment",
-
-    emptyEyebrow: "Collection",
-    emptyTitle: "No pieces found",
-    viewAll: "View All Sherwanis",
+    image: "/images/sherwanis-hero.png",
   },
 
-  fr: {
-    eyebrow: "L'Édition Sherwani",
-    title: "Sherwanis",
+  groom: {
+    title: "Groom Sherwanis",
     description:
-      "Une sélection raffinée de sherwanis indiens, choisis pour leur savoir-faire, leur caractère et leur élégance intemporelle.",
-
-    filter: "Filtrer",
-    sort: "Trier",
-
-    newest: "Nouveautés",
-    oldest: "Plus anciens",
-    featured: "Sélection",
-
-    pieces: "Pièces",
-    featuredBadge: "Sélection",
-    view: "Voir",
-
-    philosophy: "Philosophie Muhurtham",
-    philosophyTitle:
-      "Une élégance qui dépasse l'occasion.",
-    philosophyDescription:
-      "Chaque pièce est sélectionnée avec une attention particulière aux détails, aux proportions et au savoir-faire indien intemporel — une collection pensée aujourd'hui et destinée à être chérie demain.",
-
-    appointmentEyebrow: "Votre Muhurtham",
-    appointmentTitle:
-      "Trouvez la pièce créée pour votre moment.",
-    appointmentButton:
-      "Prendre rendez-vous",
-
-    emptyEyebrow: "Collection",
-    emptyTitle: "Aucune pièce trouvée",
-    viewAll: "Voir tous les sherwanis",
+      "Distinguished silhouettes and exquisite craftsmanship, thoughtfully selected for your most meaningful day.",
+    image: "/images/sherwanis-hero.png",
   },
 
-  de: {
-    eyebrow: "Die Sherwani-Auswahl",
-    title: "Sherwanis",
+  occasion: {
+    title: "Occasion Sherwanis",
     description:
-      "Eine ausgewählte Kollektion raffinierter indischer Sherwanis, ausgesucht für ihre Handwerkskunst, ihren Charakter und ihre zeitlose Eleganz.",
-
-    filter: "Filtern",
-    sort: "Sortieren",
-
-    newest: "Neuheiten",
-    oldest: "Älteste",
-    featured: "Ausgewählt",
-
-    pieces: "Stücke",
-    featuredBadge: "Ausgewählt",
-    view: "Ansehen",
-
-    philosophy: "Muhurtham Philosophie",
-    philosophyTitle:
-      "Eleganz, die über den Anlass hinaus Bestand hat.",
-    philosophyDescription:
-      "Jedes Stück wird mit besonderem Augenmerk auf Details, Proportionen und zeitlose indische Handwerkskunst ausgewählt — eine Kollektion, die heute durchdacht wirkt und morgen geschätzt wird.",
-
-    appointmentEyebrow: "Ihr Muhurtham",
-    appointmentTitle:
-      "Finden Sie das Stück, das für Ihren Moment geschaffen wurde.",
-    appointmentButton:
-      "Termin vereinbaren",
-
-    emptyEyebrow: "Kollektion",
-    emptyTitle: "Keine Stücke gefunden",
-    viewAll: "Alle Sherwanis ansehen",
-  },
-
-  it: {
-    eyebrow: "L'Edizione Sherwani",
-    title: "Sherwani",
-    description:
-      "Una selezione raffinata di sherwani indiani, scelti per la loro lavorazione artigianale, il carattere e l'eleganza senza tempo.",
-
-    filter: "Filtra",
-    sort: "Ordina",
-
-    newest: "Nuovi arrivi",
-    oldest: "Più vecchi",
-    featured: "In evidenza",
-
-    pieces: "Capi",
-    featuredBadge: "In evidenza",
-    view: "Vedi",
-
-    philosophy: "Filosofia Muhurtham",
-    philosophyTitle:
-      "Un'eleganza che vive oltre l'occasione.",
-    philosophyDescription:
-      "Ogni capo è selezionato con attenzione ai dettagli, alle proporzioni e all'artigianato indiano senza tempo — creando una collezione pensata oggi e destinata a essere amata domani.",
-
-    appointmentEyebrow:
-      "Il vostro Muhurtham",
-    appointmentTitle:
-      "Scoprite il capo creato per il vostro momento.",
-    appointmentButton:
-      "Prenota un appuntamento",
-
-    emptyEyebrow: "Collezione",
-    emptyTitle: "Nessun capo trovato",
-    viewAll: "Scopri tutti gli sherwani",
+      "Discover refined occasionwear that brings together contemporary sophistication and timeless Indian tradition.",
+    image: "/images/sherwanis-hero.png",
   },
 };
 
-/* ============================================================
-   LANGUAGE RESOLUTION
-============================================================ */
+/* ==========================================================
+   SORT OPTIONS
+========================================================== */
 
-function resolveLanguage(
-  pathname: string,
-): SupportedLanguage {
-  const firstSegment =
-    pathname.split("/")[1];
+const sortOptions: {
+  value: SortOption;
+  label: string;
+}[] = [
+  {
+    value: "newest",
+    label: "New Arrivals",
+  },
+  {
+    value: "oldest",
+    label: "Oldest First",
+  },
+  {
+    value: "featured",
+    label: "Featured Pieces",
+  },
+];
 
-  if (
-    firstSegment === "en" ||
-    firstSegment === "fr" ||
-    firstSegment === "de" ||
-    firstSegment === "it"
-  ) {
-    return firstSegment;
-  }
+/* ==========================================================
+   APPOINTMENT BUTTON
+   SILK RIBBON REVEAL ANIMATION
+========================================================== */
 
-  return "en";
+type AppointmentButtonProps = {
+  light?: boolean;
+};
+
+function AppointmentButton({
+  light = false,
+}: AppointmentButtonProps) {
+  return (
+    <Link
+      to="/en/appointment"
+      className={`
+        group relative isolate inline-flex min-h-12
+        items-center justify-center gap-4 overflow-hidden
+        border px-6 py-3.5 text-[11px] font-medium
+        uppercase tracking-[0.15em]
+        transition-colors duration-500
+        focus-visible:outline-2
+        focus-visible:outline-offset-4
+
+        ${
+          light
+            ? "border-[#F5EFE3] bg-[#F5EFE3] text-[#28190F]!"
+            : "border-[#49301F] bg-[#49301F] text-[#F5EFE3]!"
+        }
+
+        hover:text-[#28190F]!
+        focus-visible:text-[#28190F]!
+      `}
+    >
+      {/* Gold ribbon animation */}
+
+      <span
+        aria-hidden="true"
+        className="
+          pointer-events-none absolute inset-0 -z-10
+          origin-left scale-x-0 bg-[#D6B88E]
+          transition-transform duration-500 ease-out
+          group-hover:scale-x-100
+          group-focus-visible:scale-x-100
+          motion-reduce:transition-none
+        "
+      />
+
+      {/* Silk light reflection */}
+
+      <span
+        aria-hidden="true"
+        className="
+          pointer-events-none absolute inset-y-0
+          left-0 -z-10 w-1/3
+          translate-x-[-200%] skew-x-[-20deg]
+          bg-white/25
+          transition-transform duration-700
+          group-hover:translate-x-[400%]
+          motion-reduce:hidden
+        "
+      />
+
+      <span>Book an Appointment</span>
+
+      <ArrowUpRight
+        size={16}
+        strokeWidth={1.4}
+        aria-hidden="true"
+        className="
+          transition-transform duration-300
+          motion-safe:group-hover:translate-x-0.5
+          motion-safe:group-hover:-translate-y-0.5
+        "
+      />
+    </Link>
+  );
 }
 
-/* ============================================================
-   PAGE
-============================================================ */
+/* ==========================================================
+   CUSTOM LUXURY SORT DROPDOWN
+========================================================== */
 
-function SherwanisPage() {
-  const location = useLocation();
+type SortDropdownProps = {
+  value: SortOption;
+  onChange: (value: SortOption) => void;
+};
 
-  const [searchParams, setSearchParams] =
-    useSearchParams();
+function SortDropdown({
+  value,
+  onChange,
+}: SortDropdownProps) {
+  const [open, setOpen] = useState(false);
 
-  const { i18n } = useTranslation();
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
-  /* ==========================================================
-     LANGUAGE
-  ========================================================== */
+  const menuId = useId();
+  const reduceMotion = useReducedMotion();
 
-  const language = resolveLanguage(
-    location.pathname,
+  const selectedOption = sortOptions.find(
+    (option) => option.value === value,
   );
 
-  /* ==========================================================
-     FIXED TRANSLATOR
+  /* Close dropdown when clicking outside */
 
-     Forces this page to follow the language in the URL.
-  ========================================================== */
+  useEffect(() => {
+    if (!open) return;
 
-  const fixedT =
-    i18n.getFixedT(language);
+    const handleOutsideClick = (
+      event: PointerEvent,
+    ) => {
+      if (
+        event.target instanceof Node &&
+        !dropdownRef.current?.contains(event.target)
+      ) {
+        setOpen(false);
+      }
+    };
 
-  const fallback =
-    pageFallbacks[language];
+    const handleEscape = (
+      event: KeyboardEvent,
+    ) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
 
-  /* ==========================================================
-     SAFE TRANSLATION
-  ========================================================== */
+    document.addEventListener(
+      "pointerdown",
+      handleOutsideClick,
+    );
 
-  const translate = (
-    key: string,
-    fallbackValue: string,
-  ): string => {
-    const value = fixedT(key, {
-      defaultValue: "",
-    });
+    document.addEventListener(
+      "keydown",
+      handleEscape,
+    );
 
-    if (
-      typeof value === "string" &&
-      value.trim() !== "" &&
-      value !== key
-    ) {
-      return value;
-    }
+    return () => {
+      document.removeEventListener(
+        "pointerdown",
+        handleOutsideClick,
+      );
 
-    return fallbackValue;
-  };
+      document.removeEventListener(
+        "keydown",
+        handleEscape,
+      );
+    };
+  }, [open]);
 
-  /* ==========================================================
-     CATEGORY
-  ========================================================== */
+  return (
+    <div
+      ref={dropdownRef}
+      className="relative z-30 w-full sm:w-51.25"
+      onBlur={(event) => {
+        if (
+          !event.currentTarget.contains(
+            event.relatedTarget as Node | null,
+          )
+        ) {
+          setOpen(false);
+        }
+      }}
+    >
+      {/* Dropdown trigger */}
 
-  const categoryFromUrl =
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={`Sort by: ${selectedOption?.label}`}
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen((previous) => !previous)}
+        className={`
+          flex min-h-11 w-full
+          items-center justify-between gap-4
+          border bg-[#F9F4EB]
+          px-4 py-3 text-left text-sm
+          text-[#28190F]!
+          transition-colors duration-300
+          focus-visible:outline-2
+          focus-visible:outline-offset-2
+
+          ${
+            open
+              ? "border-[#BD9866]"
+              : "border-[#D8C9B7] hover:border-[#BD9866]"
+          }
+        `}
+      >
+        {selectedOption?.label}
+
+        <ChevronDown
+          size={16}
+          strokeWidth={1.5}
+          aria-hidden="true"
+          className={`
+            text-[#87623E]
+            transition-transform duration-300
+            ${open ? "rotate-180" : ""}
+          `}
+        />
+      </button>
+
+      {/* Dropdown opens downward */}
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            id={menuId}
+            initial={
+              reduceMotion
+                ? false
+                : {
+                    opacity: 0,
+                    y: -6,
+                    scaleY: 0.96,
+                  }
+            }
+            animate={{
+              opacity: 1,
+              y: 0,
+              scaleY: 1,
+            }}
+            exit={{
+              opacity: 0,
+              y: reduceMotion ? 0 : -6,
+            }}
+            transition={{
+              duration: reduceMotion ? 0 : 0.22,
+            }}
+            className="
+              absolute left-0 top-full z-50
+              mt-2 w-full origin-top
+              border border-[#BD9866]/60
+              bg-[#F9F4EB] p-1.5
+              shadow-[0_12px_30px_rgba(40,25,15,0.13)]
+            "
+          >
+            {sortOptions.map((option) => {
+              const selected =
+                option.value === value;
+
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => {
+                    onChange(option.value);
+                    setOpen(false);
+                    triggerRef.current?.focus();
+                  }}
+                  className={`
+                    flex w-full items-center
+                    justify-between gap-3
+                    border-l-2 px-3 py-3
+                    text-left text-sm text-[#28190F]!
+                    transition-colors duration-300
+                    focus-visible:outline-1
+
+                    ${
+                      selected
+                        ? "border-[#BD9866] bg-[#EDE0CE]"
+                        : "border-transparent hover:border-[#BD9866] hover:bg-[#EDE0CE]"
+                    }
+                  `}
+                >
+                  {option.label}
+
+                  {selected && (
+                    <Check
+                      size={15}
+                      strokeWidth={1.6}
+                      className="text-[#87623E]"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/* ==========================================================
+   SHERWANI PRODUCT CARD
+========================================================== */
+
+type SherwaniCardProps = {
+  item: SherwaniItem;
+  index: number;
+};
+
+function SherwaniCard({
+  item,
+  index,
+}: SherwaniCardProps) {
+  const reduceMotion = useReducedMotion();
+
+  const categoryLabel =
+    item.category === "groom"
+      ? "Groom Sherwani"
+      : "Occasion Sherwani";
+
+  return (
+    <motion.article
+      initial={
+        reduceMotion
+          ? false
+          : {
+              opacity: 0,
+              y: 18,
+            }
+      }
+      whileInView={{
+        opacity: 1,
+        y: 0,
+      }}
+      viewport={{
+        once: true,
+        amount: 0.1,
+      }}
+      transition={{
+        duration: reduceMotion ? 0 : 0.55,
+        delay: reduceMotion
+          ? 0
+          : Math.min(index * 0.06, 0.24),
+      }}
+      className="
+        h-full min-w-0
+        border border-[#D8C9B7]
+        bg-[#F9F4EB]
+        transition-shadow duration-500
+        hover:shadow-[0_12px_30px_rgba(40,25,15,0.08)]
+      "
+    >
+      <Link
+        to={`/en/sherwanis/${encodeURIComponent(item.slug)}`}
+        className="
+          group flex h-full flex-col
+          focus-visible:outline-2
+          focus-visible:outline-offset-4
+        "
+      >
+        {/* Product image */}
+
+        <div
+          className="
+            relative aspect-4/5
+            overflow-hidden bg-[#EDE0CE]
+          "
+        >
+          <img
+            src={item.image}
+            alt={item.name}
+            loading={index < 4 ? "eager" : "lazy"}
+            decoding="async"
+            className="
+              h-full w-full
+              object-cover object-center
+              transition-transform duration-700 ease-out
+              motion-safe:group-hover:scale-[1.06]
+              motion-safe:group-focus-visible:scale-[1.06]
+            "
+          />
+
+          {/* Soft image overlay */}
+
+          <div
+            aria-hidden="true"
+            className="
+              pointer-events-none absolute inset-0
+              bg-linear-to-t from-[#28190F]/25
+              via-transparent to-transparent
+            "
+          />
+
+          {/* Featured product label */}
+
+          {item.featured && (
+            <span
+              className="
+                absolute left-3 top-3
+                bg-[#F5EFE3] px-3 py-1.5
+                text-[10px] uppercase
+                tracking-[0.12em] text-[#49301F]!
+              "
+            >
+              Featured
+            </span>
+          )}
+
+          {/* Gold hover arrow */}
+
+          <span
+            aria-hidden="true"
+            className="
+              absolute bottom-4 right-4
+              flex h-10 w-10 items-center
+              justify-center rounded-full
+              border border-[#F5EFE3]/80
+              bg-[#28190F]/35 text-[#F5EFE3]!
+              backdrop-blur-sm
+              transition-all duration-500
+              group-hover:border-[#D6B88E]
+              group-hover:bg-[#D6B88E]
+              group-hover:text-[#28190F]!
+            "
+          >
+            <ArrowUpRight
+              size={18}
+              strokeWidth={1.3}
+            />
+          </span>
+        </div>
+
+        {/* Product information */}
+
+        <div className="flex flex-1 flex-col p-4 sm:p-5">
+          <p
+            className="
+              text-[10px] font-medium uppercase
+              tracking-[0.15em]
+              text-[#87623E]!
+            "
+          >
+            {categoryLabel}
+          </p>
+
+          <h2
+            className="
+              mt-2 font-display text-[25px]
+              leading-tight text-[#28190F]!
+              transition-colors duration-300
+              group-hover:text-[#87623E]!
+            "
+          >
+            {item.name}
+          </h2>
+
+          <p
+            className="
+              mt-3 line-clamp-3
+              font-display text-[15px]
+              leading-[1.7] text-[#604531]!
+            "
+          >
+            {item.description}
+          </p>
+
+          {/* View details aligned at the bottom */}
+
+          <div className="mt-auto pt-5">
+            <div
+              className="
+                flex items-center justify-end
+                border-t border-[#D8C9B7]
+                pt-4
+              "
+            >
+              <span
+                className="
+                  inline-flex items-center gap-2
+                  text-[10px] font-medium uppercase
+                  tracking-[0.12em] text-[#49301F]!
+                "
+              >
+                <span className="relative">
+                  View Details
+
+                  <span
+                    aria-hidden="true"
+                    className="
+                      absolute -bottom-1 left-0
+                      h-px w-full origin-left
+                      scale-x-0 bg-[#BD9866]
+                      transition-transform duration-300
+                      group-hover:scale-x-100
+                      group-focus-visible:scale-x-100
+                    "
+                  />
+                </span>
+
+                <ArrowUpRight
+                  size={13}
+                  strokeWidth={1.4}
+                  aria-hidden="true"
+                  className="
+                    transition-transform duration-300
+                    motion-safe:group-hover:translate-x-0.5
+                    motion-safe:group-hover:-translate-y-0.5
+                  "
+                />
+              </span>
+            </div>
+          </div>
+        </div>
+      </Link>
+    </motion.article>
+  );
+}
+
+/* ==========================================================
+   MAIN SHERWANIS PAGE
+========================================================== */
+
+export default function SherwanisPage() {
+  const { pathname } = useLocation();
+
+  const [searchParams] = useSearchParams();
+
+  const [sort, setSort] =
+    useState<SortOption>("newest");
+
+  const reduceMotion = useReducedMotion();
+
+  /* ========================================================
+     CATEGORY ROUTING
+  ======================================================== */
+
+  const pathCategory = pathname
+    .split("/")
+    .filter(Boolean)
+    .pop();
+
+  const queryCategory =
     searchParams.get("category");
 
   const activeCategory: Category =
-    categoryFromUrl === "groom" ||
-    categoryFromUrl === "occasion"
-      ? categoryFromUrl
-      : "all";
+    pathCategory === "groom" ||
+    pathCategory === "occasion"
+      ? pathCategory
+      : queryCategory === "groom" ||
+          queryCategory === "occasion"
+        ? queryCategory
+        : "all";
 
-  /* ==========================================================
-     SORT
-  ========================================================== */
+  const hero = heroContent[activeCategory];
 
-  const [sortBy, setSortBy] =
-    useState<SortOption>("newest");
+  /* ========================================================
+     ADMIN PRODUCT INTEGRATION
+  ======================================================== */
 
-  const [showSort, setShowSort] =
-    useState(false);
+  const publishedProducts =
+    usePublishedProducts("sherwanis");
 
-  /* ==========================================================
-     CATEGORY CHANGE
-  ========================================================== */
+  const sherwanis = useMemo<SherwaniItem[]>(() => {
+    return publishedProducts.map((product) => {
+      const slug = getProductSlug(product);
 
-  const handleCategoryChange = (
-    category: Category,
-  ) => {
-    if (category === "all") {
-      setSearchParams({});
-      return;
-    }
+      const category = (
+        product.category || ""
+      ).toLowerCase();
 
-    setSearchParams({
-      category,
-    });
-  };
-
-  /* ==========================================================
-     PUBLISHED SHERWANIS
-  ========================================================== */
-
-  const publishedProducts = usePublishedProducts("sherwanis");
-
-  const sherwanis: Sherwani[] = useMemo(() => {
-    return publishedProducts.map((p, index) => {
-      const slug = getProductSlug(p);
-      const isOccasion = p.category.toLowerCase().includes("occasion");
-      const category: Exclude<Category, "all"> = isOccasion
-        ? "occasion"
-        : "groom";
-
-      let translationKey: string | undefined = undefined;
-      if (slug === "ivory-heritage") translationKey = "ivoryHeritage";
-      else if (slug === "royal-sand") translationKey = "royalSand";
-      else if (slug === "midnight-embroidery") translationKey = "midnightEmbroidery";
-      else if (slug === "champagne-classic") translationKey = "champagneClassic";
-      else if (slug === "regal-ivory") translationKey = "regalIvory";
-      else if (slug === "mocha-textured") translationKey = "mochaTextured";
-      else if (slug === "classic-beige") translationKey = "classicBeige";
-      else if (slug === "royal-charcoal") translationKey = "royalCharcoal";
+      const isOccasion =
+        category.includes("occasion") ||
+        category.includes("guest") ||
+        category.includes("party");
 
       return {
-        id: p.id,
-        number: String(index + 1).padStart(2, "0"),
-        translationKey,
+        id: product.id,
+
         slug,
-        category,
-        image: p.image || "/images/sherwani-1.png",
-        featured: p.featured,
-        name: p.name,
-        description: p.description,
-        price: p.price,
+
+        category: isOccasion
+          ? "occasion"
+          : "groom",
+
+        image:
+          product.image || "/images/sherwani-1.png",
+
+        name: product.name,
+
+        description:
+          product.description ||
+          "Discover this beautifully crafted sherwani at our showroom.",
+
+        featured: Boolean(product.featured),
       };
     });
   }, [publishedProducts]);
 
-  /* ==========================================================
-     FILTER + SORT
-  ========================================================== */
+  /* ========================================================
+     FILTERING AND SORTING
+  ======================================================== */
 
   const filteredSherwanis = useMemo(() => {
-    let items =
+    const items =
       activeCategory === "all"
         ? [...sherwanis]
         : sherwanis.filter(
             (item) =>
-              item.category ===
-              activeCategory,
+              item.category === activeCategory,
           );
 
-    if (sortBy === "oldest") {
-      items = [...items].reverse();
+    if (sort === "oldest") {
+      return items.reverse();
     }
 
-    if (sortBy === "featured") {
-      items = [...items].sort(
+    if (sort === "featured") {
+      return items.sort(
         (a, b) =>
-          Number(Boolean(b.featured)) -
-          Number(Boolean(a.featured)),
+          Number(b.featured) -
+          Number(a.featured),
       );
     }
 
     return items;
-  }, [activeCategory, sherwanis, sortBy]);
+  }, [sherwanis, activeCategory, sort]);
 
   return (
-    <main className="min-h-screen bg-ivory text-ink">
-
-      {/* =====================================================
-          PAGE HEADER
-      ===================================================== */}
-
-      <section className="px-6 pb-8 pt-14 sm:pb-10 sm:pt-16 lg:pt-20">
-
-        <div className="page-container">
-
-          <motion.div
-            initial={{
-              opacity: 0,
-              y: 25,
-            }}
-            animate={{
-              opacity: 1,
-              y: 0,
-            }}
-            transition={{
-              duration: 0.8,
-              ease: [
-                0.22,
-                1,
-                0.36,
-                1,
-              ],
-            }}
-          >
-
-            <div
-              className="
-                flex
-                flex-col
-                gap-8
-                lg:flex-row
-                lg:items-end
-                lg:justify-between
-              "
-            >
-
-              {/* TITLE */}
-
-              <div className="max-w-3xl">
-
-                <p className="eyebrow text-brown">
-                  {translate(
-                    "sherwanis.eyebrow",
-                    fallback.eyebrow,
-                  )}
-                </p>
-
-                <h1
-                  className="
-                    luxury-heading
-                    mt-4
-                    text-5xl
-                    leading-[0.95]
-                    sm:text-6xl
-                    md:text-7xl
-                    lg:text-[76px]
-                  "
-                >
-                  {translate(
-                    "navigation.sherwanis",
-                    fallback.title,
-                  )}
-                </h1>
-
-                <p className="editorial-copy mt-5 max-w-2xl">
-                  {translate(
-                    "sherwanis.description",
-                    fallback.description,
-                  )}
-                </p>
-
-              </div>
-
-              {/* FILTER + SORT */}
-
-              <div className="flex shrink-0 items-center gap-2">
-
-                <button
-                  type="button"
-                  className="
-                    inline-flex
-                    h-12
-                    items-center
-                    gap-3
-                    border
-                    border-black/15
-                    bg-transparent
-                    px-5
-                    text-[9px]
-                    font-medium
-                    uppercase
-                    tracking-[0.22em]
-                    transition-all
-                    duration-300
-                    hover:border-brown
-                    hover:bg-white
-                  "
-                >
-
-                  <SlidersHorizontal
-                    size={14}
-                    strokeWidth={1.2}
-                  />
-
-                  {translate(
-                    "common.filter",
-                    fallback.filter,
-                  )}
-
-                </button>
-
-                <div className="relative">
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setShowSort(
-                        (value) => !value,
-                      )
-                    }
-                    className="
-                      inline-flex
-                      h-12
-                      items-center
-                      gap-4
-                      border
-                      border-black/15
-                      bg-transparent
-                      px-5
-                      text-[9px]
-                      font-medium
-                      uppercase
-                      tracking-[0.22em]
-                      transition-all
-                      duration-300
-                      hover:border-brown
-                      hover:bg-white
-                    "
-                  >
-
-                    <span className="text-black/40">
-                      {translate(
-                        "common.sort",
-                        fallback.sort,
-                      )}
-                    </span>
-
-                    <span>
-                      {sortBy === "newest"
-                        ? translate(
-                            "common.newArrivals",
-                            fallback.newest,
-                          )
-                        : sortBy === "oldest"
-                          ? translate(
-                              "common.oldest",
-                              fallback.oldest,
-                            )
-                          : translate(
-                              "common.featured",
-                              fallback.featured,
-                            )}
-                    </span>
-
-                    <ChevronDown
-                      size={13}
-                      strokeWidth={1.2}
-                      className={`transition-transform duration-300 ${
-                        showSort
-                          ? "rotate-180"
-                          : ""
-                      }`}
-                    />
-
-                  </button>
-
-                  {showSort && (
-                    <motion.div
-                      initial={{
-                        opacity: 0,
-                        y: -5,
-                      }}
-                      animate={{
-                        opacity: 1,
-                        y: 0,
-                      }}
-                      className="
-                        absolute
-                        right-0
-                        top-[calc(100%+6px)]
-                        z-30
-                        min-w-42.5
-                        border
-                        border-black/10
-                        bg-white
-                        p-1
-                        shadow-xl
-                      "
-                    >
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSortBy("newest");
-                          setShowSort(false);
-                        }}
-                        className="
-                          block
-                          w-full
-                          px-4
-                          py-3
-                          text-left
-                          text-[9px]
-                          uppercase
-                          tracking-[0.18em]
-                          transition-colors
-                          hover:bg-ivory
-                        "
-                      >
-                        {translate(
-                          "common.newArrivals",
-                          fallback.newest,
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSortBy("featured");
-                          setShowSort(false);
-                        }}
-                        className="
-                          block
-                          w-full
-                          px-4
-                          py-3
-                          text-left
-                          text-[9px]
-                          uppercase
-                          tracking-[0.18em]
-                          transition-colors
-                          hover:bg-ivory
-                        "
-                      >
-                        {translate(
-                          "common.featured",
-                          fallback.featured,
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSortBy("oldest");
-                          setShowSort(false);
-                        }}
-                        className="
-                          block
-                          w-full
-                          px-4
-                          py-3
-                          text-left
-                          text-[9px]
-                          uppercase
-                          tracking-[0.18em]
-                          transition-colors
-                          hover:bg-ivory
-                        "
-                      >
-                        {translate(
-                          "common.oldest",
-                          fallback.oldest,
-                        )}
-                      </button>
-
-                    </motion.div>
-                  )}
-
-                </div>
-
-              </div>
-
-            </div>
-
-          </motion.div>
-
-        </div>
-
-      </section>
-
-      {/* =====================================================
-          CATEGORY NAVIGATION
-      ===================================================== */}
-
-      <section className="px-6 pb-8">
-
-        <div className="page-container">
-
-          <motion.div
-            className="
-              flex
-              items-center
-              gap-7
-              overflow-x-auto
-              border-y
-              border-black/10
-              py-5
-              scrollbar-hide
-            "
-            initial={{
-              opacity: 0,
-            }}
-            animate={{
-              opacity: 1,
-            }}
-            transition={{
-              duration: 0.7,
-              delay: 0.15,
-            }}
-          >
-
-            {(
-              [
-                "all",
-                "groom",
-                "occasion",
-              ] as Category[]
-            ).map((category) => {
-
-              const active =
-                activeCategory ===
-                category;
-
-              return (
-                <button
-                  key={category}
-                  type="button"
-                  onClick={() =>
-                    handleCategoryChange(
-                      category,
-                    )
-                  }
-                  className={`
-                    relative
-                    shrink-0
-                    pb-2
-                    text-[9px]
-                    font-medium
-                    uppercase
-                    tracking-[0.28em]
-                    transition-colors
-                    duration-300
-                    ${
-                      active
-                        ? "text-brown"
-                        : "text-black/45 hover:text-ink"
-                    }
-                  `}
-                >
-
-                  {translate(
-                    `sherwanis.categories.${category}`,
-                    categoryFallbacks[
-                      category
-                    ][language],
-                  )}
-
-                  {active && (
-                    <motion.span
-                      layoutId="activeSherwaniCategory"
-                      className="
-                        absolute
-                        bottom-0
-                        left-0
-                        h-px
-                        w-full
-                        bg-brown
-                      "
-                    />
-                  )}
-
-                </button>
-              );
-            })}
-
-            <div className="ml-auto hidden shrink-0 sm:block">
-
-              <span className="text-[8px] uppercase tracking-[0.24em] text-black/35">
-
-                {String(
-                  filteredSherwanis.length,
-                ).padStart(2, "0")}{" "}
-
-                {translate(
-                  "common.pieces",
-                  fallback.pieces,
-                )}
-
-              </span>
-
-            </div>
-
-          </motion.div>
-
-        </div>
-
-      </section>
-
-      {/* =====================================================
-          SHERWANI GRID
-      ===================================================== */}
-
-      <section className="px-6 pb-24 sm:pb-28 lg:pb-32">
-
-        <div className="page-container">
-
-          {filteredSherwanis.length > 0 ? (
-
-            <motion.div
-              layout
-              className="
-                grid
-                grid-cols-1
-                gap-x-5
-                gap-y-12
-                sm:grid-cols-2
-                lg:grid-cols-3
-                xl:grid-cols-4
-              "
-            >
-
-              {filteredSherwanis.map(
-                (item, index) => {
-
-                  const product = item.translationKey
-                    ? productFallbacks[item.translationKey]
-                    : undefined;
-
-                  const productName = item.translationKey && product
-                    ? translate(
-                        `products.${item.translationKey}.title`,
-                        product.title[language] || item.name,
-                      )
-                    : item.name;
-
-                  const productCategory = item.translationKey && product
-                    ? translate(
-                        `products.${item.translationKey}.category`,
-                        product.category[language] || item.category,
-                      )
-                    : item.category.toUpperCase();
-
-                  const productDescription = item.translationKey && product
-                    ? translate(
-                        `products.${item.translationKey}.description`,
-                        product.description[language] || item.description,
-                      )
-                    : item.description;
-
-                  return (
-                    <motion.article
-                      key={item.id}
-                      layout
-                      initial={{
-                        opacity: 0,
-                        y: 30,
-                      }}
-                      animate={{
-                        opacity: 1,
-                        y: 0,
-                      }}
-                      transition={{
-                        duration: 0.65,
-                        delay:
-                          index * 0.08,
-                        ease: [
-                          0.22,
-                          1,
-                          0.36,
-                          1,
-                        ],
-                      }}
-                      className="group"
-                    >
-
-                      <Link
-                        to={`/${language}/sherwanis/${item.slug}`}
-                        className="block"
-                        aria-label={
-                          productName
-                        }
-                      >
-
-                        <div
-                          className="
-                            relative
-                            aspect-3/4
-                            overflow-hidden
-                            bg-[#806657]
-                          "
-                        >
-
-                          <img
-                            src={item.image}
-                            alt={productName}
-                            loading={
-                              index < 4
-                                ? "eager"
-                                : "lazy"
-                            }
-                            className="
-                              h-full
-                              w-full
-                              object-cover
-                              transition-transform
-                              duration-1000
-                              ease-out
-                              group-hover:scale-[1.035]
-                            "
-                          />
-
-                          <div
-                            className="
-                              absolute
-                              inset-0
-                              bg-black/0
-                              transition-colors
-                              duration-700
-                              group-hover:bg-black/10
-                            "
-                          />
-
-                          <div className="absolute left-4 top-4">
-
-                            <span
-                              className="
-                                text-[8px]
-                                uppercase
-                                tracking-[0.28em]
-                                text-white
-                                drop-shadow-md
-                              "
-                            >
-                              {item.number}
-                            </span>
-
-                          </div>
-
-                          {item.featured && (
-                            <div className="absolute left-4 top-10">
-
-                              <span
-                                className="
-                                  border
-                                  border-white/50
-                                  bg-black/20
-                                  px-3
-                                  py-1.5
-                                  text-[7px]
-                                  uppercase
-                                  tracking-[0.2em]
-                                  text-white
-                                  backdrop-blur-sm
-                                "
-                              >
-                                {translate(
-                                  "common.featured",
-                                  fallback.featuredBadge,
-                                )}
-                              </span>
-
-                            </div>
-                          )}
-
-                          <div
-                            className="
-                              absolute
-                              bottom-4
-                              right-4
-                              flex
-                              h-10
-                              w-10
-                              items-center
-                              justify-center
-                              rounded-full
-                              border
-                              border-white/60
-                              bg-black/10
-                              text-white
-                              backdrop-blur-[2px]
-                              transition-all
-                              duration-500
-                              group-hover:border-white
-                              group-hover:bg-white
-                              group-hover:text-ink
-                            "
-                          >
-
-                            <ArrowUpRight
-                              size={14}
-                              strokeWidth={1.1}
-                              className="
-                                transition-transform
-                                duration-500
-                                group-hover:translate-x-1
-                                group-hover:-translate-y-1
-                              "
-                            />
-
-                          </div>
-
-                        </div>
-
-                      </Link>
-
-                      <div className="pt-4">
-
-                        <div className="flex items-start justify-between gap-4">
-
-                          <div className="min-w-0">
-
-                            <p
-                              className="
-                                mb-2
-                                text-[7px]
-                                uppercase
-                                tracking-[0.25em]
-                                text-brown
-                              "
-                            >
-                              {productCategory}
-                            </p>
-
-                            <h2
-                              className="
-                                font-display
-                                text-[22px]
-                                leading-[1.05]
-                                sm:text-[24px]
-                              "
-                            >
-                              {productName}
-                            </h2>
-
-                            <p
-                              className="
-                                mt-2
-                                max-w-65
-                                text-[11px]
-                                leading-5
-                                text-black/50
-                              "
-                            >
-                              {productDescription}
-                            </p>
-
-                          </div>
-
-                          <span
-                            className="
-                              mt-1
-                              shrink-0
-                              text-[8px]
-                              uppercase
-                              tracking-[0.2em]
-                              text-black/35
-                              transition-colors
-                              duration-300
-                              group-hover:text-brown
-                            "
-                          >
-                            {translate(
-                              "common.view",
-                              fallback.view,
-                            )}
-                          </span>
-
-                        </div>
-
-                        <div
-                          className="
-                            mt-4
-                            h-px
-                            w-full
-                            bg-black/10
-                            transition-colors
-                            duration-500
-                            group-hover:bg-brown/40
-                          "
-                        />
-
-                      </div>
-
-                    </motion.article>
-                  );
-                },
-              )}
-
-            </motion.div>
-
-          ) : (
-
-            <motion.div
-              initial={{
-                opacity: 0,
-              }}
-              animate={{
-                opacity: 1,
-              }}
-              className="
-                flex
-                min-h-75
-                items-center
-                justify-center
-                border-y
-                border-black/10
-              "
-            >
-
-              <div className="text-center">
-
-                <p className="eyebrow text-brown">
-                  {fallback.emptyEyebrow}
-                </p>
-
-                <h2
-                  className="
-                    luxury-heading
-                    mt-4
-                    text-4xl
-                  "
-                >
-                  {fallback.emptyTitle}
-                </h2>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleCategoryChange(
-                      "all",
-                    )
-                  }
-                  className="
-                    mt-6
-                    border
-                    border-black/20
-                    px-6
-                    py-3
-                    text-[9px]
-                    uppercase
-                    tracking-[0.25em]
-                    transition-all
-                    duration-300
-                    hover:bg-ink
-                    hover:text-white
-                  "
-                >
-                  {fallback.viewAll}
-                </button>
-
-              </div>
-
-            </motion.div>
-
-          )}
-
-        </div>
-
-      </section>
-
-      {/* =====================================================
-          EDITORIAL STATEMENT
+    <main
+      className="
+        mc-theme min-h-screen
+        bg-[#F5EFE3] text-[#28190F]
+      "
+    >
+      {/* ====================================================
+          HERO SECTION
+          CATEGORY SPECIFIC PNG BACKGROUND
       ===================================================== */}
 
       <section
         className="
-          border-y
-          border-black/10
-          bg-warm-white
-          px-6
-          py-20
-          sm:py-24
-          lg:py-28
+          relative isolate flex min-h-67.5
+          items-center overflow-hidden
+          bg-[#28190F]
+          sm:min-h-77.5
+          lg:min-h-85
         "
       >
+        {/* Hero background image */}
 
-        <div className="page-container">
-
-          <motion.div
-            className="
-              mx-auto
-              max-w-4xl
-              text-center
-            "
-            initial={{
-              opacity: 0,
-              y: 25,
+        <AnimatePresence initial={false}>
+          <motion.img
+            key={hero.image}
+            src={hero.image}
+            alt=""
+            aria-hidden="true"
+            loading="eager"
+            fetchPriority="high"
+            decoding="async"
+            initial={
+              reduceMotion
+                ? false
+                : { opacity: 0 }
+            }
+            animate={{
+              opacity: 1,
             }}
-            whileInView={{
+            exit={{
+              opacity: 0,
+            }}
+            transition={{
+              duration: reduceMotion ? 0 : 0.6,
+              ease: "easeInOut",
+            }}
+            onError={(event) => {
+              event.currentTarget.style.visibility =
+                "hidden";
+            }}
+            className="
+              pointer-events-none
+              absolute inset-0 z-0
+              h-full w-full
+              object-cover object-center
+            "
+          />
+        </AnimatePresence>
+
+        {/* Premium chocolate brown gradient */}
+
+        <div
+          aria-hidden="true"
+          className="
+            pointer-events-none
+            absolute inset-0 z-10
+          "
+          style={{
+            background: `
+              linear-gradient(
+                90deg,
+                rgba(40, 25, 15, 0.85) 0%,
+                rgba(40, 25, 15, 0.65) 25%,
+                rgba(40, 25, 15, 0.30) 55%,
+                rgba(40, 25, 15, 0.08) 100%
+              )
+            `,
+          }}
+        />
+
+        {/* Hero content */}
+
+        <div
+          className="
+            relative z-20
+            mx-auto w-full max-w-[1600px]
+            px-6 py-12
+            sm:px-10 lg:px-16
+          "
+        >
+          <motion.div
+            key={activeCategory}
+            initial={
+              reduceMotion
+                ? false
+                : {
+                    opacity: 0,
+                    y: 15,
+                  }
+            }
+            animate={{
               opacity: 1,
               y: 0,
             }}
-            viewport={{
-              once: true,
-              amount: 0.25,
-            }}
             transition={{
-              duration: 0.8,
-              ease: [
-                0.22,
-                1,
-                0.36,
-                1,
-              ],
+              duration: reduceMotion ? 0 : 0.65,
+              ease: "easeOut",
             }}
+            className="max-w-140"
           >
+            {/* Hero title */}
 
-            <p className="eyebrow text-brown">
-              {translate(
-                "sherwanis.philosophy.eyebrow",
-                fallback.philosophy,
-              )}
-            </p>
-
-            <h2
+            <h1
               className="
-                luxury-heading
-                mt-5
-                text-4xl
-                leading-[1.05]
-                sm:text-5xl
-                md:text-6xl
+                font-display text-[38px]
+                leading-[1.08]
+                text-[#F5EFE3]!
+                sm:text-[46px]
+                lg:text-[54px]
               "
             >
-              {translate(
-                "sherwanis.philosophy.title",
-                fallback.philosophyTitle,
-              )}
+              {hero.title}
+            </h1>
+
+            {/* Hero description */}
+
+            <p
+              className="
+                mt-4 max-w-120
+                font-display text-[17px]
+                leading-relaxed
+                text-[#F5EFE3]!
+                sm:text-lg
+              "
+            >
+              {hero.description}
+            </p>
+
+            {/* Appointment button */}
+
+            <div className="mt-6">
+              <AppointmentButton light />
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* ====================================================
+          CATEGORY NAVIGATION
+      ===================================================== */}
+
+      <section
+        className="
+          border-b border-[#D8C9B7]
+          bg-[#F5EFE3]
+        "
+      >
+        <div
+          className="
+            mx-auto flex max-w-[1600px]
+            flex-col gap-5 px-5 py-5
+            sm:px-10 lg:px-12
+            xl:flex-row xl:items-center
+            xl:justify-between
+          "
+        >
+          {/* Category tabs */}
+
+          <nav
+            aria-label="Sherwani categories"
+            className="flex flex-wrap items-center gap-2"
+          >
+            {categories.map((category) => {
+              const active =
+                activeCategory === category.key;
+
+              return (
+                <Link
+                  key={category.key}
+                  to={category.path}
+                  aria-current={
+                    active ? "page" : undefined
+                  }
+                  className={`
+                    relative isolate inline-flex
+                    min-h-11 items-center
+                    justify-center overflow-hidden
+                    border px-4 py-3
+                    text-[11px] font-medium
+                    uppercase tracking-widest
+                    transition-colors duration-300
+                    focus-visible:outline-2
+                    focus-visible:outline-offset-2
+                    sm:px-5
+
+                    ${
+                      active
+                        ? "border-[#49301F] text-[#F5EFE3]!"
+                        : "border-[#D8C9B7] text-[#49301F]! hover:border-[#BD9866] hover:bg-[#EDE0CE]"
+                    }
+                  `}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="active-sherwani-category"
+                      aria-hidden="true"
+                      className="
+                        absolute inset-0 -z-10
+                        bg-[#49301F]
+                      "
+                      transition={{
+                        duration:
+                          reduceMotion ? 0 : 0.3,
+                      }}
+                    />
+                  )}
+
+                  {category.label}
+                </Link>
+              );
+            })}
+          </nav>
+
+          {/* Product count and sort dropdown */}
+
+          <div
+            className="
+              flex flex-wrap items-center
+              justify-between gap-4
+            "
+          >
+            <p
+              aria-live="polite"
+              className="text-sm text-[#604531]!"
+            >
+              {filteredSherwanis.length}{" "}
+              {filteredSherwanis.length === 1
+                ? "piece"
+                : "pieces"}
+            </p>
+
+            <SortDropdown
+              value={sort}
+              onChange={setSort}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* ====================================================
+          PRODUCT GRID
+      ===================================================== */}
+
+      <section
+        className="
+          mx-auto max-w-[1600px]
+          px-5 py-8
+          sm:px-10 sm:py-10
+          lg:px-12 lg:py-12
+        "
+      >
+        {filteredSherwanis.length > 0 ? (
+          <motion.div
+            key={`${activeCategory}-${sort}`}
+            className="
+              grid auto-rows-fr grid-cols-1
+              gap-5
+              min-[480px]:grid-cols-2
+              lg:grid-cols-3
+              xl:grid-cols-4
+            "
+          >
+            {filteredSherwanis.map(
+              (item, index) => (
+                <SherwaniCard
+                  key={item.id}
+                  item={item}
+                  index={index}
+                />
+              ),
+            )}
+          </motion.div>
+        ) : (
+          /* Empty collection state */
+
+          <div
+            className="
+              flex min-h-60 flex-col
+              items-center justify-center
+              border border-[#D8C9B7]
+              bg-[#F9F4EB]
+              px-6 py-10 text-center
+            "
+          >
+            <h2
+              className="
+                font-display text-3xl
+                text-[#28190F]!
+              "
+            >
+              No pieces found
             </h2>
 
             <p
               className="
-                editorial-copy
-                mx-auto
-                mt-6
-                max-w-2xl
+                mt-3 max-w-sm text-sm
+                leading-relaxed
+                text-[#604531]!
               "
             >
-              {translate(
-                "sherwanis.philosophy.description",
-                fallback.philosophyDescription,
-              )}
+              {activeCategory === "all"
+                ? "Our sherwani collection will be updated soon."
+                : "No sherwanis are currently available in this category. Explore our other pieces."}
             </p>
 
-          </motion.div>
+            <Link
+              to={
+                activeCategory === "all"
+                  ? "/en/collections"
+                  : "/en/sherwanis"
+              }
+              className="
+                mt-6 inline-flex items-center gap-2
+                border-b border-[#BD9866]
+                pb-1 text-sm text-[#49301F]!
+                transition-colors
+                hover:text-[#87623E]!
+              "
+            >
+              {activeCategory === "all"
+                ? "Explore Our Collections"
+                : "View All Sherwanis"}
 
-        </div>
-
+              <ArrowUpRight
+                size={15}
+                strokeWidth={1.4}
+                aria-hidden="true"
+              />
+            </Link>
+          </div>
+        )}
       </section>
 
-      {/* =====================================================
-          APPOINTMENT CTA
-          
-          FIXED:
-          -----------------------------------------------------
-          The global `.luxury-heading` class was making the
-          heading dark on the dark `bg-ink` background.
+      {/* ====================================================
+          EDITORIAL SECTION
+      ===================================================== */}
 
-          We explicitly use `!text-white` on the heading.
+      <section className="px-5 pb-10 sm:px-10 lg:px-12">
+        <div
+          className="
+            mx-auto grid max-w-[1600px]
+            overflow-hidden bg-[#EDE0CE]
+            md:grid-cols-[1fr_1fr]
+          "
+        >
+          {/* Editorial image */}
 
-          The eyebrow uses a warm luxury beige.
+          <div
+            className="
+              relative min-h-62.5
+              overflow-hidden
+              sm:min-h-72.5
+            "
+          >
+            <img
+              src="/images/sherwani-collection.png"
+              alt="Muhurtham sherwani collection"
+              loading="lazy"
+              decoding="async"
+              className="
+                absolute inset-0 h-full w-full
+                object-cover object-center
+              "
+            />
+          </div>
+
+          {/* Editorial content */}
+
+          <motion.div
+            initial={
+              reduceMotion
+                ? false
+                : {
+                    opacity: 0,
+                    y: 16,
+                  }
+            }
+            whileInView={{
+              opacity: 1,
+              y: 0,
+            }}
+            viewport={{ once: true }}
+            transition={{
+              duration:
+                reduceMotion ? 0 : 0.65,
+            }}
+            className="
+              flex flex-col items-start
+              justify-center
+              px-7 py-10
+              sm:px-10 lg:px-14
+            "
+          >
+            <h2
+              className="
+                font-display text-[32px]
+                leading-[1.12]
+                text-[#28190F]!
+                sm:text-[38px]
+              "
+            >
+              Elegance That Lives Beyond the Occasion.
+            </h2>
+
+            {/* Gold divider */}
+
+            <div
+              aria-hidden="true"
+              className="mt-5 h-px w-12 bg-[#BD9866]"
+            />
+
+            <p
+              className="
+                mt-5 max-w-110
+                font-display text-lg
+                leading-relaxed text-[#604531]!
+              "
+            >
+              Every piece is selected with an
+              appreciation for detail, proportion
+              and timeless Indian craftsmanship —
+              creating a collection that feels
+              considered today and cherished tomorrow.
+            </p>
+
+            <p
+              className="
+                mt-3 font-display text-base
+                italic text-[#604531]!
+              "
+            >
+              Experience the collection in person.
+            </p>
+
+            <div className="mt-6">
+              <AppointmentButton />
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* ====================================================
+          APPOINTMENT SECTION
       ===================================================== */}
 
       <section
         className="
-          bg-ink
-          px-6
-          py-20
-          text-white
-          sm:py-24
-          lg:py-28
+          border-t border-[#D8C9B7]
+          bg-[#F5EFE3] px-6 py-12
+          text-center sm:py-14 lg:py-16
         "
       >
-
-        <div className="page-container">
-
-          <div
+        <motion.div
+          initial={
+            reduceMotion
+              ? false
+              : {
+                  opacity: 0,
+                  y: 15,
+                }
+          }
+          whileInView={{
+            opacity: 1,
+            y: 0,
+          }}
+          viewport={{ once: true }}
+          transition={{
+            duration: reduceMotion ? 0 : 0.65,
+          }}
+          className="mx-auto max-w-3xl"
+        >
+          <h2
             className="
-              flex
-              flex-col
-              gap-8
-              lg:flex-row
-              lg:items-center
-              lg:justify-between
+              font-display text-[32px]
+              leading-tight text-[#28190F]!
+              sm:text-[40px]
             "
           >
+            Find the Piece Made for Your Moment.
+          </h2>
 
-            {/* =================================================
-                CTA TEXT
-            ================================================= */}
+          <p
+            className="
+              mx-auto mt-4 max-w-lg
+              font-display text-lg
+              leading-relaxed text-[#604531]!
+            "
+          >
+            Discover our sherwani collection through
+            a personalised showroom experience.
+          </p>
 
-            <motion.div
-              initial={{
-                opacity: 0,
-                y: 20,
-              }}
-              whileInView={{
-                opacity: 1,
-                y: 0,
-              }}
-              viewport={{
-                once: true,
-              }}
-              transition={{
-                duration: 0.7,
-              }}
-            >
-
-              {/* EYEBROW */}
-
-              <p
-                className="
-                  eyebrow
-                  text-[#C8B09B]!
-                "
-              >
-                {translate(
-                  "sherwanis.appointment.eyebrow",
-                  fallback.appointmentEyebrow,
-                )}
-              </p>
-
-              {/* =================================================
-                  APPOINTMENT HEADING
-
-                  IMPORTANT:
-                  text-white! overrides the global
-                  `.luxury-heading` color.
-              ================================================= */}
-
-              <h2
-                className="
-                  luxury-heading
-                  mt-4
-                  max-w-3xl
-                  text-white!
-                  text-4xl
-                  leading-[1.05]
-                  sm:text-5xl
-                  md:text-6xl
-                "
-              >
-                {translate(
-                  "sherwanis.appointment.title",
-                  fallback.appointmentTitle,
-                )}
-              </h2>
-
-            </motion.div>
-
-            {/* =================================================
-                APPOINTMENT BUTTON
-            ================================================= */}
-
-            <motion.div
-              initial={{
-                opacity: 0,
-                y: 20,
-              }}
-              whileInView={{
-                opacity: 1,
-                y: 0,
-              }}
-              viewport={{
-                once: true,
-              }}
-              transition={{
-                duration: 0.7,
-                delay: 0.1,
-              }}
-            >
-
-              <Link
-                to={`/${language}/appointment`}
-                className="
-                  group
-                  inline-flex
-                  items-center
-                  gap-5
-                  border
-                  border-white/50
-                  px-8
-                  py-4
-                  text-[9px]
-                  font-medium
-                  uppercase
-                  tracking-[0.25em]
-                  text-white!
-                  transition-all
-                  duration-500
-                  hover:bg-white
-                  hover:text-ink!
-                "
-              >
-
-                {translate(
-                  "common.bookAppointment",
-                  fallback.appointmentButton,
-                )}
-
-                <ArrowUpRight
-                  size={14}
-                  strokeWidth={1.1}
-                  className="
-                    transition-transform
-                    duration-500
-                    group-hover:translate-x-1
-                    group-hover:-translate-y-1
-                  "
-                />
-
-              </Link>
-
-            </motion.div>
-
+          <div className="mt-6">
+            <AppointmentButton />
           </div>
-
-        </div>
-
+        </motion.div>
       </section>
-
     </main>
   );
 }
-
-export default SherwanisPage;

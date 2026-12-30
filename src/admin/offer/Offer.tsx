@@ -1,4 +1,3 @@
-
 import {
   useMemo,
   useState,
@@ -36,7 +35,6 @@ import {
 } from "lucide-react";
 
 import {
-  calculateDiscount,
   formatOfferDate,
   getLocalDate,
   getOfferStatus,
@@ -45,22 +43,25 @@ import {
   saveOffers,
   useOffers,
   useOfferStats,
-} from "../services/offerService";
+} from "../service/offerService";
 
 import type {
   DiscountType,
   Offer,
   OfferApplication,
   OfferStatus,
-} from "../services/offerService";
+} from "../service/offerService";
 
 import {
   useProducts,
-} from "../service/productService";
+  usePublishedProducts,
+  productCollectionLabels,
+  getProductCollectionPath,
+} from "../services/productService";
 
 import type {
   Product,
-} from "../service/productService";
+} from "../services/productService";
 
 import "./offer.css";
 
@@ -239,6 +240,9 @@ function OfferImage({
 export default function OfferPage() {
   const offers = useOffers();
   const products = useProducts();
+  const publishedProducts = usePublishedProducts();
+  const publishedIds = new Set(publishedProducts.map((product) => product.id));
+  const productIds = new Set(products.map((product) => product.id));
 
   const stats = useOfferStats();
 
@@ -480,6 +484,7 @@ export default function OfferPage() {
     event: FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault();
+    if (processingImage) return;
 
     const title =
       draft.title.trim();
@@ -567,6 +572,12 @@ export default function OfferPage() {
       setFormError(
         "Select at least one product for this promotion.",
       );
+      return;
+    }
+
+    if (draft.application === "selected" &&
+        draft.productIds.some((id) => !productIds.has(id))) {
+      setFormError("Remove products that no longer exist before saving.");
       return;
     }
 
@@ -1035,19 +1046,8 @@ export default function OfferPage() {
               const targets =
                 getTargetProducts(
                   offer,
-                  products,
+                  publishedProducts,
                 );
-
-              const previewProduct =
-                targets[0];
-
-              const saving =
-                previewProduct
-                  ? calculateDiscount(
-                      previewProduct.price,
-                      offer,
-                    )
-                  : null;
 
               return (
                 <article
@@ -1123,19 +1123,10 @@ export default function OfferPage() {
                       </div>
                     </div>
 
-                    {previewProduct &&
-                      saving !== null && (
-                        <div className="mc-offer-saving-preview">
-                          <span>
-                            Example saving on{" "}
-                            {previewProduct.name}
-                          </span>
-
-                          <strong>
-                            {money(saving)}
-                          </strong>
-                        </div>
-                      )}
+                    <div className="mc-offer-saving-preview">
+                      <span>Published eligible products</span>
+                      <strong>{targets.length}</strong>
+                    </div>
 
                     <div className="mc-offer-card-actions">
                       <button
@@ -1238,8 +1229,8 @@ export default function OfferPage() {
       <p className="mc-offers-footnote">
         Development mode: campaign data and
         promotional images are stored in this
-        browser. Scheduled discounts are not
-        yet applied to customer website prices.
+        browser. Product prices are not displayed.
+        Campaigns are managed independently of public product prices.
       </p>
 
       {/* ================================
@@ -1606,6 +1597,11 @@ export default function OfferPage() {
                         </span>
                       </div>
 
+                      {draft.productIds.filter((id) => !productIds.has(id)).map((id) => (
+                        <button key={id} type="button" onClick={() => toggleProductId(id)}>
+                          Remove unavailable product {id}
+                        </button>
+                      ))}
                       {products.length === 0 ? (
                         <p>
                           Add products in the
@@ -1641,9 +1637,9 @@ export default function OfferPage() {
                                   <small>
                                     {product.sku}
                                     {" · "}
-                                    {money(
-                                      product.price,
-                                    )}
+                                    {productCollectionLabels[getProductCollectionPath(product)]}
+                                    {" · "}
+                                    {publishedIds.has(product.id) ? "Published" : "Not published"}
                                   </small>
                                 </span>
 

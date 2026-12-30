@@ -1,52 +1,27 @@
-
 import { useMemo, useSyncExternalStore } from "react";
+import * as catalog from "../../data/collectionCatalog";
+import { getCategories, useCategories, normalizeCategory, type AdminCategory } from "./categoryService";
 
-/* ==========================================
-   PRODUCT TYPES
-========================================== */
-
+export const PRODUCT_COLLECTIONS = ["lehengas", "sarees", "sherwanis", "anarkalis", "jewellery"] as const;
+export type ProductCollection = typeof PRODUCT_COLLECTIONS[number];
+export type PublicCollection = ProductCollection | "all" | "collections";
+export const productCollectionLabels: Record<ProductCollection, string> = {
+  lehengas: "Lehengas", sarees: "Sarees", sherwanis: "Sherwanis",
+  anarkalis: "Anarkalis", jewellery: "Jewellery",
+};
 export type Product = {
-  id: string;
-  sku: string;
-  name: string;
-  category: string;
-  description: string;
-  price: number;
-  stock: number;
-  image: string;
-  active: boolean;
-  featured: boolean;
-  createdAt: string;
+  id: string; sku: string; name: string; category: string; description: string;
+  /** Legacy internal field retained for offer-service compatibility. Never display publicly. */
+  price: number; stock: number; image: string; active: boolean; featured: boolean; createdAt: string;
+  collection?: ProductCollection;
+  slug?: string;
+  color?: string;
+  images?: string[];
 };
-
-export type ProductStats = {
-  total: number;
-  available: number;
-  outOfStock: number;
-};
-
-export type PublicCollection =
-  | "all"
-  | "collections"
-  | "lehengas"
-  | "sarees"
-  | "sherwanis";
-
-/* ==========================================
-   SHARED STORAGE
-========================================== */
-
-const STORAGE_KEY = "muhurtham-products-v1";
-
+export type ProductStats = { total: number; available: number; outOfStock: number };
+const LEGACY_KEY = "muhurtham-products-v1";
+const STORAGE_KEY = "muhurtham-products-v2";
 const UPDATE_EVENT = "muhurtham-products-updated";
-
-/* ==========================================
-   INITIAL DEVELOPMENT PRODUCTS
-
-   These are development examples only.
-   Replace them with real records before
-   publishing your production website.
-========================================== */
 
 const INITIAL_PRODUCTS: Product[] = [
   // --- LEHENGAS ---
@@ -280,365 +255,231 @@ const INITIAL_PRODUCTS: Product[] = [
   },
 ];
 
-/* ==========================================
-   VALIDATION
-========================================== */
-
-function isProduct(value: unknown): value is Product {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  const p = value as Partial<Product>;
-
-  return (
-    typeof p.id === "string" &&
-    typeof p.sku === "string" &&
-    typeof p.name === "string" &&
-    typeof p.category === "string" &&
-    typeof p.description === "string" &&
-    typeof p.image === "string" &&
-    typeof p.createdAt === "string" &&
-    typeof p.active === "boolean" &&
-    typeof p.featured === "boolean" &&
-    typeof p.price === "number" &&
-    Number.isFinite(p.price) &&
-    p.price >= 0 &&
-    typeof p.stock === "number" &&
-    Number.isInteger(p.stock) &&
-    p.stock >= 0
-  );
+/** Import the configured storefront examples, retaining their exact IDs, slugs and images. */
+type SeedPiece = {
+  id: string | number; slug: string; name: string; image: string;
+  description: string; color?: string; featured: boolean; categories: string[];
+};
+const importedCatalog = catalog as unknown as Record<string, unknown>;
+const fallbackJewellery: SeedPiece[] = [
+  { id: "JWL-001", slug: "royal-ruby-bridal-set", name: "Royal Ruby Bridal Set",
+    image: "/images/jewellery-1.png", color: "Ruby & Gold",
+    description: "An exquisite gold toned bridal necklace set, beautifully adorned with ruby coloured stones, delicate pearl accents and matching earrings.",
+    featured: false, categories: ["bridal", "necklaces", "earrings"] },
+  { id: "JWL-002", slug: "ivory-pearl-earrings", name: "Ivory Pearl Earrings",
+    image: "/images/jewellery-2.png", color: "Ivory & Gold",
+    description: "Gracefully detailed earrings featuring luminous pearl accents and delicate gold toned craftsmanship, selected to complement bridal and occasionwear.",
+    featured: false, categories: ["earrings"] },
+];
+function seedPieces(key: string, fallback: SeedPiece[]): SeedPiece[] {
+  const value = importedCatalog[key];
+  return Array.isArray(value) && value.length
+    ? value as SeedPiece[] : fallback;
 }
-
-/* ==========================================
-   SNAPSHOTS
-========================================== */
-
-function getSnapshot(): string | null {
-  if (typeof window === "undefined") {
-    return null;
-  }
-
-  try {
-    return window.localStorage.getItem(STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function getServerSnapshot(): string | null {
-  return null;
-}
-
-/* ==========================================
-   PARSE STORAGE
-========================================== */
-
-function parseProducts(raw: string | null): Product[] {
-  if (raw === null) {
-    return [...INITIAL_PRODUCTS];
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(raw);
-
-    if (!Array.isArray(parsed)) {
-      return [...INITIAL_PRODUCTS];
-    }
-
-    const valid = parsed.filter(isProduct);
-    if (valid.length === 0) {
-      return [...INITIAL_PRODUCTS];
-    }
-
-    // If storage only holds early dev placeholders without pictures, seed with the full catalog
-    if (valid.length <= 4 && valid.every((p) => !p.image)) {
-      return [...INITIAL_PRODUCTS];
-    }
-
-    return valid;
-  } catch {
-    return [...INITIAL_PRODUCTS];
-  }
-}
-
-/* ==========================================
-   READ ALL PRODUCTS
-========================================== */
-
-export function readProducts(): Product[] {
-  return parseProducts(getSnapshot());
-}
-
-/* ==========================================
-   SAVE PRODUCT CHANGES
-
-   Called by the admin ProductsPage.
-========================================== */
-
-export function saveProducts(
-  products: Product[],
-): string | null {
-  if (typeof window === "undefined") {
-    return "Browser storage is unavailable.";
-  }
-
-  try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(products),
-    );
-
-    window.dispatchEvent(new Event(UPDATE_EVENT));
-
-    return null;
-  } catch {
-    return (
-      "Unable to save products. " +
-      "Browser storage may be full or disabled."
-    );
-  }
-}
-
-/* ==========================================
-   SUBSCRIBE TO CHANGES
-
-   Same-tab updates + other-tab updates.
-========================================== */
-
-function subscribe(callback: () => void): () => void {
-  if (typeof window === "undefined") {
-    return () => {};
-  }
-
-  function handleStorage(event: StorageEvent) {
-    if (
-      event.key === STORAGE_KEY ||
-      event.key === null
-    ) {
-      callback();
-    }
-  }
-
-  window.addEventListener(UPDATE_EVENT, callback);
-
-  window.addEventListener(
-    "storage",
-    handleStorage,
-  );
-
-  return () => {
-    window.removeEventListener(
-      UPDATE_EVENT,
-      callback,
-    );
-
-    window.removeEventListener(
-      "storage",
-      handleStorage,
-    );
-  };
-}
-
-/* ==========================================
-   SHARED REACTIVE PRODUCTS HOOK
-========================================== */
-
-export function useProducts(): Product[] {
-  const snapshot = useSyncExternalStore(
-    subscribe,
-    getSnapshot,
-    getServerSnapshot,
-  );
-
-  return useMemo(
-    () => parseProducts(snapshot),
-    [snapshot],
-  );
-}
-
-/* ==========================================
-   ADMIN DASHBOARD STATISTICS
-========================================== */
-
-function calculateStats(
-  products: Product[],
-): ProductStats {
-  return {
-    total: products.length,
-
-    available: products.filter(
-      (product) =>
-        product.active && product.stock > 0,
-    ).length,
-
-    outOfStock: products.filter(
-      (product) => product.stock === 0,
-    ).length,
-  };
-}
-
-export function getProductStats(): ProductStats {
-  return calculateStats(readProducts());
-}
-
-export function useProductStats(): ProductStats {
-  const products = useProducts();
-
-  return useMemo(
-    () => calculateStats(products),
-    [products],
-  );
-}
-
-/* ==========================================
-   WEBSITE CATEGORY MAPPING
-========================================== */
-
-export function belongsToCollection(
-  product: Product,
-  collection: PublicCollection,
-): boolean {
-  if (
-    collection === "all" ||
-    collection === "collections"
-  ) {
-    return true;
-  }
-
-  const category = product.category.toLowerCase();
-  const name = product.name.toLowerCase();
-
-  if (collection === "lehengas") {
-    if (name.includes("saree") || name.includes("sherwani")) {
-      return false;
-    }
-    return (
-      category.includes("lehenga") ||
-      name.includes("lehenga") ||
-      category === "bridal wear" ||
-      category === "occasion wear"
-    );
-  }
-
-  if (collection === "sarees") {
-    return (
-      category.includes("saree") ||
-      name.includes("saree")
-    );
-  }
-
-  if (collection === "sherwanis") {
-    return (
-      category.includes("sherwani") ||
-      category.includes("menswear") ||
-      category.includes("groom") ||
-      name.includes("sherwani")
-    );
-  }
-
-  return false;
-}
-
-/* ==========================================
-   SLUG AND PATH HELPERS
-========================================== */
+const EXTRA_PRODUCTS: Product[] = [
+  ...seedPieces("anarkaliProducts", [
+    { id: "AN-001", slug: "ivory-elegance-anarkali", name: "Ivory Elegance Anarkali",
+      image: "/images/anarkali-1.png", color: "Ivory Gold",
+      description: "A graceful ivory silhouette with delicate embroidery and refined detailing, designed for elegant celebrations.",
+      featured: false, categories: ["anarkali"] },
+    { id: "AN-002", slug: "royal-rose-anarkali", name: "Royal Rose Anarkali",
+      image: "/images/anarkali-2.png", color: "Rose Pink",
+      description: "A beautifully flowing Anarkali with intricate craftsmanship and timeless feminine elegance.",
+      featured: false, categories: ["anarkali"] },
+  ]).map((p): Product => ({ ...p, id: String(p.id), sku: String(p.id),
+    category: "Anarkalis", collection: "anarkalis", stock: 1, active: true, price: 0,
+    createdAt: "2026-10-08T09:00:00.000Z" })),
+  ...seedPieces("jewelleryProducts", fallbackJewellery).map((p): Product => ({
+    ...p, id: String(p.id), sku: String(p.id), collection: "jewellery",
+    category: p.categories.includes("bridal") ? "Bridal Jewellery" :
+      p.categories.includes("necklaces") ? "Necklace Sets" : "Earrings",
+    stock: 1, active: true, price: 0, createdAt: "2026-10-07T09:00:00.000Z",
+  })),
+];
 
 export function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
+  return text.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
+const legacySlugs: Record<string, string> = {
+  "mc-lh-001": "royal-maroon", "mc-lh-002": "ivory-garden",
+  "mc-lh-003": "blush-pink", "mc-lh-004": "golden-tissue",
+  "mc-sa-001": "royal-red", "mc-sa-002": "ivory-gold", "mc-sa-003": "blush-rose",
+  "mc-sa-004": "emerald-grace", "mc-sa-005": "champagne-drape", "mc-sa-006": "midnight-blue",
+  "mc-mw-001": "ivory-heritage", "mc-mw-002": "royal-sand", "mc-mw-003": "midnight-embroidery",
+  "mc-mw-004": "champagne-classic", "mc-mw-005": "regal-ivory", "mc-mw-006": "mocha-textured",
+};
 export function getProductSlug(product: Product): string {
-  const nameLower = product.name.toLowerCase();
-  if (nameLower.includes("royal maroon")) return "royal-maroon";
-  if (nameLower.includes("ivory garden")) return "ivory-garden";
-  if (nameLower.includes("blush pink")) return "blush-pink";
-  if (nameLower.includes("golden tissue")) return "golden-tissue";
-  if (nameLower.includes("royal red")) return "royal-red";
-  if (nameLower.includes("ivory gold")) return "ivory-gold";
-  if (nameLower.includes("blush rose")) return "blush-rose";
-  if (nameLower.includes("emerald grace")) return "emerald-grace";
-  if (nameLower.includes("champagne drape")) return "champagne-drape";
-  if (nameLower.includes("midnight blue")) return "midnight-blue";
-  if (nameLower.includes("ivory heritage")) return "ivory-heritage";
-  if (nameLower.includes("royal sand")) return "royal-sand";
-  if (nameLower.includes("midnight embroidery")) return "midnight-embroidery";
-  if (nameLower.includes("champagne classic")) return "champagne-classic";
-  if (nameLower.includes("regal ivory")) return "regal-ivory";
-  if (nameLower.includes("mocha textured")) return "mocha-textured";
-
-  return slugify(product.name) || product.id;
+  return product.slug || legacySlugs[product.id] || slugify(product.name) || product.id;
+}
+export function createUniqueProductSlug(name: string, products: Product[], id: string): string {
+  const base = slugify(name) || slugify(id);
+  const reserved = new Set(products.filter(p => p.id !== id).map(p => getProductSlug(p).toLowerCase()));
+  let result = base, number = 2;
+  while (reserved.has(result)) result = base + "-" + number++;
+  return result;
 }
 
-export function getProductCollectionPath(
-  product: Product,
-): "lehengas" | "sarees" | "sherwanis" {
-  if (belongsToCollection(product, "sarees")) return "sarees";
-  if (belongsToCollection(product, "sherwanis")) return "sherwanis";
-  return "lehengas";
+function inferCollection(product: Product, categories: AdminCategory[] = []): ProductCollection {
+  if (product.collection && PRODUCT_COLLECTIONS.includes(product.collection)) return product.collection;
+  // Old category names are ambiguous. Product identity takes precedence.
+  const name = product.name.toLowerCase();
+  const category = product.category.toLowerCase().replace(/[-_]/g, " ");
+  const text = category + " " + name;
+  if (/\banarkali/.test(text)) return "anarkalis";
+  if (/jewel(?:lery|ry)|necklace|earring|bangle|bracelet|tikka|choker|jhumka|pendant|anklet|\brings?\b|accessor/.test(text)) return "jewellery";
+  if (/saree|sari|kanjivaram/.test(text)) return "sarees";
+  if (/sherwani|menswear|groom/.test(text)) return "sherwanis";
+  const configured = categories.find(c => normalizeCategory(c.name) === normalizeCategory(product.category));
+  const mapped = configured && PRODUCT_COLLECTIONS.find(c => productCollectionLabels[c] === configured.collection);
+  return mapped || "lehengas";
+}
+export function getProductCollectionPath(product: Product): ProductCollection {
+  return inferCollection(product, getCategories());
+}
+export function belongsToCollection(product: Product, collection: PublicCollection): boolean {
+  return collection === "all" || collection === "collections" || getProductCollectionPath(product) === collection;
 }
 
-/* ==========================================
-   FILTER WEBSITE PRODUCTS
-
-   Only published, in-stock products
-   appear on the customer website.
-========================================== */
-
-function filterPublicProducts(
-  products: Product[],
-  collection: PublicCollection,
-): Product[] {
-  return products
-    .filter(
-      (product) =>
-        product.active &&
-        product.stock > 0 &&
-        belongsToCollection(product, collection),
-    )
-    .sort((a, b) => {
-      if (a.featured !== b.featured) {
-        return a.featured ? -1 : 1;
+function isProduct(value: unknown): value is Product {
+  if (!value || typeof value !== "object") return false;
+  const p = value as Partial<Product>;
+  return typeof p.id === "string" && typeof p.sku === "string" && typeof p.name === "string"
+    && typeof p.category === "string" && typeof p.description === "string"
+    && typeof p.image === "string" && typeof p.createdAt === "string"
+    && typeof p.active === "boolean" && typeof p.featured === "boolean"
+    && typeof p.stock === "number" && Number.isInteger(p.stock) && p.stock >= 0;
+}
+function normalizeProduct(p: Product, categories: AdminCategory[]): Product {
+  return {
+    ...p,
+    collection: inferCollection(p, categories),
+    slug: getProductSlug(p),
+    price: Number.isFinite(p.price) && p.price >= 0 ? p.price : 0,
+    images: Array.from(new Set([p.image, ...(Array.isArray(p.images) ? p.images : [])]
+      .filter((v): v is string => typeof v === "string" && v.length > 0))),
+  };
+}
+function getSnapshot(): string {
+  if (typeof window === "undefined") return "legacy:null";
+  try {
+    const current = window.localStorage.getItem(STORAGE_KEY);
+    if (current !== null) return "v2:" + current;
+    const legacy = window.localStorage.getItem(LEGACY_KEY);
+    return "legacy:" + (legacy ?? "null");
+  } catch { return "unavailable:"; }
+}
+function parseProducts(snapshot: string, categories: AdminCategory[]): Product[] {
+  if (snapshot === "unavailable:") return [];
+  const legacy = snapshot.startsWith("legacy:");
+  const raw = snapshot.slice(legacy ? 7 : 3);
+  let rows: Product[];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed === null && legacy) rows = [...INITIAL_PRODUCTS];
+    else if (Array.isArray(parsed)) rows = parsed.filter(isProduct);
+    else return [];
+  } catch { return []; }
+  const normalized = rows.map(p => {
+    // Transfer previously configured detail gallery paths for unchanged original examples.
+    const seed = legacy && !p.images && INITIAL_PRODUCTS.find(row => row.id === p.id && row.image === p.image);
+    let item = p;
+    if (seed) {
+      const base = p.image.replace(/\.png$/i, "");
+      item = { ...item, images: [p.image, base + "-2.png", base + "-3.png"] };
+    }
+    if (legacy) {
+      const original = INITIAL_PRODUCTS.find(row => row.id === p.id && row.category === p.category);
+      const targetCollection = inferCollection(p, categories);
+      // Respect explicitly registered legacy category labels. Only remap the original examples.
+      if (original && !categories.some(c => normalizeCategory(c.name) === normalizeCategory(p.category)
+          && c.collection === productCollectionLabels[targetCollection])) {
+        const target = p.category === "Bridal Wear" ? "Bridal Lehengas"
+          : p.category === "Occasion Wear" ? "Guest Lehengas"
+          : p.category === "Menswear" ? "Groom Sherwanis"
+          : p.category === "Sarees" ? (["mc-sa-001", "mc-sa-002"].includes(p.id) ? "Bridal Sarees" : "Occasion Sarees")
+          : p.category;
+        if (categories.some(c => normalizeCategory(c.name) === normalizeCategory(target)
+          && c.collection === productCollectionLabels[targetCollection])) item = { ...item, category: target };
       }
-
-      return (
-        new Date(b.createdAt).getTime() -
-        new Date(a.createdAt).getTime()
-      );
-    });
+    }
+    return normalizeProduct(item, categories);
+  });
+  if (!legacy) return normalized; // An intentionally empty catalogue stays empty.
+  if (raw !== "null" && normalized.length === 0) return normalized;
+  // Only add missing development collections during the first upgrade.
+  // Existing custom or hidden records always take precedence.
+  const extra = EXTRA_PRODUCTS.filter(seed =>
+    !normalized.some(p => p.collection === seed.collection
+      || p.id.toLowerCase() === seed.id.toLowerCase()
+      || p.sku.toLowerCase() === seed.sku.toLowerCase()));
+  return [...normalized, ...extra.map(p => normalizeProduct(p, categories))];
 }
-
-/* ==========================================
-   WEBSITE NON-REACTIVE ACCESS
-========================================== */
-
-export function getPublishedProducts(
-  collection: PublicCollection = "all",
-): Product[] {
-  return filterPublicProducts(
-    readProducts(),
-    collection,
-  );
+export function readProducts(): Product[] {
+  return parseProducts(getSnapshot(), getCategories());
 }
-
-/* ==========================================
-   WEBSITE REACTIVE HOOK
-
-   Use this on the customer-facing pages.
-========================================== */
-
-export function usePublishedProducts(
-  collection: PublicCollection = "all",
-): Product[] {
+export function saveProducts(products: Product[]): string | null {
+  try {
+    if (typeof window === "undefined") return "Browser storage is unavailable.";
+    // Do not overwrite unreadable existing storage.
+    const snapshot = getSnapshot();
+    if (snapshot === "unavailable:") return "Browser storage is unavailable.";
+    const raw = snapshot.slice(snapshot.startsWith("legacy:") ? 7 : 3);
+    const existing: unknown = JSON.parse(raw);
+    if (existing !== null && (!Array.isArray(existing) || !existing.every(isProduct))) {
+      return "Existing product data needs repair before saving. Back it up first.";
+    }
+    if (!products.every(isProduct)) return "Invalid product data.";
+    const normalized = products.map(p => normalizeProduct(p, getCategories()));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+    window.dispatchEvent(new Event(UPDATE_EVENT));
+    return null;
+  } catch { return "Unable to save products. Browser storage may be full, damaged or disabled."; }
+}
+function subscribe(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === STORAGE_KEY || event.key === LEGACY_KEY || event.key === null) callback();
+  };
+  window.addEventListener(UPDATE_EVENT, callback);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(UPDATE_EVENT, callback);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+export function useProducts(): Product[] {
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot, () => "legacy:null");
+  const categories = useCategories();
+  return useMemo(() => parseProducts(snapshot, categories), [snapshot, categories]);
+}
+export function isProductPublished(product: Product, categories = getCategories()): boolean {
+  const collection = inferCollection(product, categories);
+  const configured = categories.find(c => normalizeCategory(c.name) === normalizeCategory(product.category)
+    && c.collection === productCollectionLabels[collection]);
+  return product.active && product.stock > 0 && configured?.active !== false;
+}
+function calculateStats(products: Product[], categories: AdminCategory[]): ProductStats {
+  return { total: products.length, available: products.filter(p => isProductPublished(p, categories)).length,
+    outOfStock: products.filter(p => p.stock === 0).length };
+}
+export function getProductStats(): ProductStats { return calculateStats(readProducts(), getCategories()); }
+export function useProductStats(): ProductStats {
   const products = useProducts();
-
-  return useMemo(
-    () => filterPublicProducts(products, collection),
-    [products, collection],
-  );
+  const categories = useCategories();
+  return useMemo(() => calculateStats(products, categories), [products, categories]);
 }
-
+function filterPublicProducts(products: Product[], collection: PublicCollection, categories: AdminCategory[]) {
+  return products.filter(p => isProductPublished(p, categories)
+    && (collection === "all" || collection === "collections" || inferCollection(p, categories) === collection))
+    .sort((a, b) => Number(b.featured) - Number(a.featured)
+      || b.createdAt.localeCompare(a.createdAt));
+}
+export function getPublishedProducts(collection: PublicCollection = "all"): Product[] {
+  return filterPublicProducts(readProducts(), collection, getCategories());
+}
+export function usePublishedProducts(collection: PublicCollection = "all"): Product[] {
+  const products = useProducts();
+  const categories = useCategories();
+  return useMemo(() => filterPublicProducts(products, collection, categories), [products, collection, categories]);
+}
