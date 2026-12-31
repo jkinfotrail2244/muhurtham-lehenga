@@ -3345,3 +3345,46 @@ and (min-width: 821px) {
   .mc-management-table td, .mc-management-table th { padding: 12px; }
   .mc-config-dialog { padding: 18px; }
 }
+
+/* Collection cards, downward dropdown and security forms */
+.mc-category-toolbar { margin-bottom: 20px; }
+.mc-category-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; align-items:start; }
+.mc-category-card { min-width:0; padding:20px; }
+.mc-category-card > header { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding-bottom:16px; border-bottom:1px solid var(--mc-border); }
+.mc-category-card h2 { display:flex; align-items:center; gap:10px; margin:0 0 6px; font-size:24px; color:var(--mc-brown); }
+.mc-category-card h2 svg { color:var(--mc-gold-dark); flex-shrink:0; }
+.mc-category-card header p,.mc-category-empty { color:var(--mc-muted); font-size:13px; margin:0; }
+.mc-category-empty { padding:18px 0 4px; }
+.mc-category-item { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 0; border-bottom:1px solid var(--mc-border); }
+.mc-category-item:last-child { border-bottom:0; padding-bottom:0; }
+.mc-category-item-copy { min-width:0; display:flex; flex-direction:column; gap:5px; align-items:flex-start; }
+.mc-category-item-copy strong { overflow-wrap:anywhere; font-size:14px; color:var(--mc-ink); }
+.mc-category-item-copy small { color:var(--mc-muted); font-size:12px; }
+.mc-category-item .mc-management-actions { flex-shrink:0; }
+.mc-category-field { display:grid; gap:7px; font-size:13px; color:var(--mc-brown); }
+.mc-dropdown { min-width:0; width:100%; }
+.mc-management-tools > .mc-dropdown { flex:0 1 205px; }
+.mc-dropdown-trigger,.mc-dropdown-options button { font:400 14px/1.4 var(--mc-body-font,Arial,sans-serif); text-align:left; color:#28190f; display:flex; justify-content:space-between; align-items:center; gap:12px; width:100%; padding:10px 12px; min-height:43px; border:1px solid #d8c9b7; background:#f8f0e5; border-radius:4px; cursor:pointer; }
+.mc-dropdown-trigger:focus-visible,.mc-dropdown-options button:focus-visible { outline:2px solid #bd9866; outline-offset:1px; }
+.mc-dropdown-options { margin-top:5px; display:grid; gap:3px; max-height:240px; overflow:auto; padding:4px; border:1px solid #d8c9b7; background:#fcf7f0; border-radius:4px; }
+.mc-dropdown-options button { background:#fcf7f0; border-color:transparent; }
+.mc-dropdown-options button:hover,.mc-dropdown-options button[aria-pressed=true] { background:#e5d8c9; }
+.mc-password-field { position:relative; display:block; }
+.mc-management .mc-password-field input { padding-right:48px; }
+.mc-password-field button { position:absolute; right:6px; top:50%; transform:translateY(-50%); border:0; background:none; color:var(--mc-gold-dark); width:36px; height:36px; display:grid; place-items:center; cursor:pointer; }
+.mc-security-section { margin-top:22px; }
+.mc-security-section > p,.mc-settings-local-note { margin:0 0 14px; color:var(--mc-muted); font-size:13px; line-height:1.6; }
+.mc-security-section .mc-settings-local-note { margin:12px 0; }
+.mc-swal-popup { border:1px solid #bd9866; border-radius:8px; }
+.mc-swal-popup .swal2-title { color:#28190f; font-family:Georgia,serif; font-weight:400; }
+.mc-admin .mc-availability-page { color:#28190f; }
+.mc-admin .mc-avail-header h1,.mc-admin .mc-avail-stat-card strong,.mc-admin .mc-avail-cal-title h2,.mc-admin .mc-avail-day-num,.mc-admin .mc-avail-inspector-header h3,.mc-admin .mc-avail-slot-time { color:#49301f; }
+.mc-admin .mc-avail-calendar-panel,.mc-admin .mc-avail-inspector,.mc-admin .mc-avail-stat-card { background:#fcf7f0; border-color:#d8c9b7; border-radius:8px; }
+.mc-admin .mc-avail-day-cell { background:#faf4ea; border-color:#d8c9b7; border-radius:5px; }
+.mc-admin .mc-avail-day-cell.selected { border-color:#87623e; box-shadow:0 0 0 2px #87623e; background:#e5d8c9; }
+.mc-admin .mc-avail-day-cell.blocked { background:#f7ded8; }
+.mc-admin .mc-avail-day-cell.fully-booked { background:#f4e6cf; }
+.mc-admin .mc-btn-unblock { background:#49301f; border-color:#49301f; color:#fcf7f0; }
+.mc-admin .mc-avail-capacity-card p { color:#604531; margin:0; font-size:13px; }
+@media(max-width:1350px){.mc-category-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:720px){.mc-category-grid{grid-template-columns:1fr;}.mc-management-tools > .mc-dropdown{flex:1 1 100%;}}

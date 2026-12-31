@@ -23,6 +23,8 @@ import {
 import AdminApp from "./AdminApp";
 
 import "./admin-access.css";
+import { changeDevPassword, devCredentialVersion, verifyDevPassword } from "./services/devPasswordService";
+import { notifyError } from "./services/adminAlerts";
 
 /* ==========================================================
    ADMIN SESSION CONFIGURATION
@@ -42,11 +44,12 @@ const PASSWORD = "Muhurtham@123";
 ========================================================== */
 
 function readSession(): boolean {
+  if (!import.meta.env.DEV) return false;
   try {
-    return (
-      sessionStorage.getItem(SESSION_KEY) === "active" ||
-      Number(localStorage.getItem(REMEMBER_KEY)) > Date.now()
-    );
+    const version = devCredentialVersion();
+    const remembered = localStorage.getItem(REMEMBER_KEY)?.split("|");
+    return sessionStorage.getItem(SESSION_KEY) === version ||
+      (remembered?.[0] === version && Number(remembered[1]) > Date.now());
   } catch {
     return false;
   }
@@ -277,7 +280,7 @@ type LoginProps = {
     email: string,
     password: string,
     remember: boolean,
-  ) => string | null;
+  ) => Promise<string | null>;
 };
 
 /* ==========================================================
@@ -295,12 +298,17 @@ function Login({ onLogin }: LoginProps) {
 
   const [message, setMessage] = useState("");
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
-    setMessage(
-      onLogin(email, password, remember) ?? "",
-    );
+    if (busy) return;
+    setBusy(true);
+    try {
+      const error = await onLogin(email, password, remember);
+      setMessage(error ?? "");
+      if (error) await notifyError(error);
+    } catch (error) { setMessage("Unable to sign in."); await notifyError(error); }
+    finally { setBusy(false); }
   }
 
   return (
@@ -484,6 +492,7 @@ function Login({ onLogin }: LoginProps) {
             <button
               className="ml-submit"
               type="submit"
+              disabled={busy}
             >
               <span
                 className="ml-submit-ribbon"
@@ -561,14 +570,15 @@ export default function AdminAccess() {
      LOGIN
   ======================================================== */
 
-  function login(
+  async function login(
     email: string,
     password: string,
     remember: boolean,
-  ): string | null {
+  ): Promise<string | null> {
+    if (!import.meta.env.DEV) return "Production admin access requires backend authentication.";
     if (
       email.trim().toLowerCase() !== EMAIL ||
-      password !== PASSWORD
+      !(await verifyDevPassword(password, PASSWORD))
     ) {
       return "Incorrect email or password. Please try again.";
     }
@@ -581,14 +591,12 @@ export default function AdminAccess() {
       if (remember) {
         localStorage.setItem(
           REMEMBER_KEY,
-          String(
-            Date.now() + 7 * 24 * 60 * 60 * 1000,
-          ),
+          devCredentialVersion() + "|" + String(Date.now() + 7 * 24 * 60 * 60 * 1000),
         );
       } else {
         sessionStorage.setItem(
           SESSION_KEY,
-          "active",
+          devCredentialVersion(),
         );
       }
     } catch {
@@ -661,7 +669,7 @@ export default function AdminAccess() {
 
   return (
     <div className="mc-admin-access">
-      <AdminApp onLogout={logout} />
+      <AdminApp onLogout={logout} onChangePassword={import.meta.env.DEV ? (current, next) => changeDevPassword(current, next, PASSWORD) : undefined} />
     </div>
   );
 }

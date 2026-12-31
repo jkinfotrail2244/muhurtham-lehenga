@@ -11,6 +11,7 @@ import {
   ChevronDown,
   Check,
   Diamond,
+  ImageOff,
 } from "lucide-react";
 
 import { Link } from "react-router-dom";
@@ -43,6 +44,7 @@ type CollectionShowcaseProps = {
   title: string;
   description: string;
   heroImage: string;
+
   products: CollectionProduct[];
   collectionName: string;
 
@@ -67,8 +69,11 @@ type CollectionShowcaseProps = {
    SHARED STYLES
 ========================================================== */
 
-const focusClass =
-  "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold";
+const focusClass = `
+  focus-visible:outline-2
+  focus-visible:outline-offset-4
+  focus-visible:outline-[#BD9866]
+`;
 
 /* ==========================================================
    SORT OPTIONS
@@ -94,14 +99,17 @@ const sortOptions: {
 
 /* ==========================================================
    APPOINTMENT BUTTON
-   SILK RIBBON REVEAL ANIMATION
+
+   Silk ribbon reveal animation
 ========================================================== */
+
+type AppointmentButtonProps = {
+  light?: boolean;
+};
 
 function AppointmentButton({
   light = false,
-}: {
-  light?: boolean;
-}) {
+}: AppointmentButtonProps) {
   return (
     <Link
       to="/en/appointment"
@@ -110,22 +118,20 @@ function AppointmentButton({
         min-h-12 items-center justify-center
         gap-4 overflow-hidden border
         px-6 py-3.5
-
         text-[11px] font-medium uppercase
         tracking-[0.15em]
-
         transition-colors duration-500
 
         ${focusClass}
 
         ${
           light
-            ? "border-ivory bg-ivory text-ink!"
-            : "border-brown-deep bg-brown-deep text-warm-white!"
+            ? "border-[#FCF7F0] bg-[#FCF7F0] text-[#28190F]!"
+            : "border-[#49301F] bg-[#49301F] text-[#FCF7F0]!"
         }
 
-        hover:text-ink!
-        focus-visible:text-ink!
+        hover:text-[#28190F]!
+        focus-visible:text-[#28190F]!
       `}
     >
       {/* Gold ribbon animation */}
@@ -134,15 +140,11 @@ function AppointmentButton({
         aria-hidden="true"
         className="
           pointer-events-none absolute inset-0 -z-10
-
           origin-left scale-x-0
-          bg-gold-light
-
-          transition-transform duration-500
-
+          bg-[#D6B88E]
+          transition-transform duration-500 ease-out
           group-hover:scale-x-100
           group-focus-visible:scale-x-100
-
           motion-reduce:transition-none
         "
       />
@@ -152,18 +154,13 @@ function AppointmentButton({
       <span
         aria-hidden="true"
         className="
-          pointer-events-none absolute inset-y-0
-          left-0 -z-10 w-1/3
-
-          translate-x-[-200%]
+          pointer-events-none absolute inset-y-0 left-0
+          -z-10 w-1/3 translate-x-[-200%]
           skew-x-[-20deg]
-
           bg-white/25
-
           transition-transform duration-700
-
           group-hover:translate-x-[400%]
-
+          group-focus-visible:translate-x-[400%]
           motion-reduce:hidden
         "
       />
@@ -176,7 +173,6 @@ function AppointmentButton({
         aria-hidden="true"
         className="
           shrink-0 transition-transform duration-300
-
           motion-safe:group-hover:translate-x-0.5
           motion-safe:group-hover:-translate-y-0.5
         "
@@ -187,14 +183,17 @@ function AppointmentButton({
 
 /* ==========================================================
    SAFE IMAGE COMPONENT
+
+   Reacts correctly when an image is changed in admin.
+
+   Missing images never display another product's photograph.
 ========================================================== */
 
 type SafeImageProps = {
-  src: string;
+  src?: string;
   alt: string;
   className?: string;
   eager?: boolean;
-  fallbackSrc?: string;
 };
 
 function SafeImage({
@@ -202,57 +201,48 @@ function SafeImage({
   alt,
   className = "",
   eager = false,
-  fallbackSrc,
 }: SafeImageProps) {
-  const [failed, setFailed] = useState(false);
+  const [failedSource, setFailedSource] =
+    useState<string | null>(null);
 
-  const [useFallback, setUseFallback] =
-    useState(false);
+  const unavailable =
+    !src || failedSource === src;
 
-  const currentSource =
-    useFallback && fallbackSrc
-      ? fallbackSrc
-      : src;
-
-  if (failed) {
+  if (unavailable) {
     return (
       <div
         role="img"
-        aria-label={`${alt} — Image unavailable`}
+        aria-label={`${alt} — image unavailable`}
         className={`
-          flex min-h-40
-          items-center justify-center
-
-          bg-beige px-5
-
-          text-center text-sm text-muted
-
+          flex flex-col items-center justify-center
+          gap-3 bg-[#E8DACB]
+          px-5 text-center
+          text-[#87623E]!
           ${className}
         `}
       >
-        Image unavailable
+        <ImageOff
+          size={30}
+          strokeWidth={1.2}
+          aria-hidden="true"
+        />
+
+        <span className="text-sm">
+          Image unavailable
+        </span>
       </div>
     );
   }
 
   return (
     <img
-      key={currentSource}
-      src={currentSource}
+      src={src}
       alt={alt}
       loading={eager ? "eager" : "lazy"}
       decoding="async"
+      draggable={false}
       onError={() => {
-        if (
-          fallbackSrc &&
-          fallbackSrc !== src &&
-          !useFallback
-        ) {
-          setUseFallback(true);
-          return;
-        }
-
-        setFailed(true);
+        setFailedSource(src);
       }}
       className={className}
     />
@@ -261,7 +251,8 @@ function SafeImage({
 
 /* ==========================================================
    CUSTOM SORT DROPDOWN
-   ALWAYS OPENS DOWNWARD
+
+   Always opens downwards.
 ========================================================== */
 
 type SortDropdownProps = {
@@ -275,37 +266,30 @@ function SortDropdown({
 }: SortDropdownProps) {
   const [open, setOpen] = useState(false);
 
-  const containerRef =
-    useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const buttonRef =
-    useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   const menuId = useId();
 
   const reduceMotion = useReducedMotion();
+
+  const selectedLabel =
+    sortOptions.find(
+      (option) => option.value === value,
+    )?.label || "New Arrivals";
 
   /* Close dropdown when clicking outside */
 
   useEffect(() => {
     if (!open) return;
 
-    function handleOutsideClick(
-      event: PointerEvent,
-    ) {
+    function handleOutsideClick(event: PointerEvent) {
       if (
         event.target instanceof Node &&
-        !containerRef.current?.contains(event.target)
+        !dropdownRef.current?.contains(event.target)
       ) {
         setOpen(false);
-      }
-    }
-
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setOpen(false);
-
-        buttonRef.current?.focus();
       }
     }
 
@@ -314,40 +298,31 @@ function SortDropdown({
       handleOutsideClick,
     );
 
-    document.addEventListener(
-      "keydown",
-      handleEscape,
-    );
-
     return () => {
       document.removeEventListener(
         "pointerdown",
         handleOutsideClick,
       );
-
-      document.removeEventListener(
-        "keydown",
-        handleEscape,
-      );
     };
   }, [open]);
 
-  const selected = sortOptions.find(
-    (option) => option.value === value,
-  );
-
   return (
     <div
-      ref={containerRef}
-      className="
-        relative z-30
-        w-full sm:w-51.25
-      "
+      ref={dropdownRef}
+      className="relative z-30 w-full shrink-0 sm:w-52.5"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          event.preventDefault();
+
+          setOpen(false);
+
+          triggerRef.current?.focus();
+        }
+      }}
       onBlur={(event) => {
         if (
-          !event.currentTarget.contains(
-            event.relatedTarget as Node | null,
-          )
+          event.relatedTarget instanceof Node &&
+          !event.currentTarget.contains(event.relatedTarget)
         ) {
           setOpen(false);
         }
@@ -356,42 +331,39 @@ function SortDropdown({
       {/* Dropdown trigger */}
 
       <button
-        ref={buttonRef}
+        ref={triggerRef}
         type="button"
-        aria-label={`Sort by: ${selected?.label}`}
+        aria-label={`Sort by: ${selectedLabel}`}
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        onClick={() =>
-          setOpen((current) => !current)
-        }
+        onClick={() => {
+          setOpen((previous) => !previous);
+        }}
         className={`
-          flex min-h-11 w-full
-          items-center justify-between
-
-          gap-4 border bg-soft-white
-          px-4 py-3
-
-          text-left text-sm text-ink!
-
+          flex min-h-11 w-full items-center
+          justify-between gap-4
+          border bg-[#FCF7F0]
+          px-4 py-3 text-left text-sm
+          text-[#28190F]!
           transition-colors duration-300
 
           ${focusClass}
 
           ${
             open
-              ? "border-gold"
-              : "border-border hover:border-gold"
+              ? "border-[#BD9866]"
+              : "border-[#D8C9B7] hover:border-[#BD9866]"
           }
         `}
       >
-        {selected?.label}
+        {selectedLabel}
 
         <ChevronDown
           size={16}
           strokeWidth={1.5}
           aria-hidden="true"
           className={`
-            text-gold-dark
+            shrink-0 text-[#87623E]
             transition-transform duration-300
 
             ${open ? "rotate-180" : ""}
@@ -399,12 +371,14 @@ function SortDropdown({
         />
       </button>
 
-      {/* Dropdown options */}
+      {/* Dropdown menu */}
 
       <AnimatePresence>
         {open && (
           <motion.div
             id={menuId}
+            role="group"
+            aria-label="Sort collection"
             initial={
               reduceMotion
                 ? false
@@ -428,59 +402,53 @@ function SortDropdown({
             }}
             className="
               absolute left-0 top-full z-50
-
               mt-2 w-full origin-top
-
-              border border-gold/60
-
-              bg-soft-white p-1.5
-
-              shadow-[0_12px_30px_rgba(45,27,17,0.13)]
+              border border-[#BD9866]/60
+              bg-[#FCF7F0] p-1.5
+              shadow-[0_12px_30px_rgba(40,25,15,0.13)]
             "
           >
             {sortOptions.map((option) => {
-              const active =
-                value === option.value;
+              const selected =
+                option.value === value;
 
               return (
                 <button
                   key={option.value}
                   type="button"
-                  aria-pressed={active}
+                  aria-pressed={selected}
                   onClick={() => {
                     onChange(option.value);
 
                     setOpen(false);
 
-                    buttonRef.current?.focus();
+                    triggerRef.current?.focus();
                   }}
                   className={`
                     flex w-full items-center
                     justify-between gap-3
-
                     border-l-2 px-3 py-3
-
-                    text-left text-sm text-ink!
-
+                    text-left text-sm
+                    text-[#28190F]!
                     transition-colors duration-300
 
                     ${focusClass}
 
                     ${
-                      active
-                        ? "border-gold bg-beige"
-                        : "border-transparent hover:border-gold hover:bg-beige"
+                      selected
+                        ? "border-[#BD9866] bg-[#E8DACB]"
+                        : "border-transparent hover:border-[#BD9866] hover:bg-[#E8DACB]"
                     }
                   `}
                 >
                   {option.label}
 
-                  {active && (
+                  {selected && (
                     <Check
                       size={15}
                       strokeWidth={1.6}
-                      className="text-gold-dark"
                       aria-hidden="true"
+                      className="text-[#87623E]"
                     />
                   )}
                 </button>
@@ -494,7 +462,7 @@ function SortDropdown({
 }
 
 /* ==========================================================
-   COLLECTION PRODUCT CARD
+   PRODUCT CARD
 ========================================================== */
 
 type ProductCardProps = {
@@ -502,6 +470,7 @@ type ProductCardProps = {
   index: number;
   jewellery: boolean;
   collectionName: string;
+  categories: CategoryOption[];
 };
 
 function ProductCard({
@@ -509,23 +478,47 @@ function ProductCard({
   index,
   jewellery,
   collectionName,
+  categories,
 }: ProductCardProps) {
   const reduceMotion = useReducedMotion();
 
   /* ========================================================
-     PRODUCT DETAIL ROUTING
+     PRODUCT DETAIL URL
 
-     Jewellery uses the registered product ID.
-     Anarkali uses the product slug.
+     Both Jewellery and Anarkalis use the registered slug.
+
+     Product ID remains a fallback for older product data.
   ======================================================== */
 
   const identifier =
-    product.collection === "jewellery"
-      ? String(product.id)
-      : product.slug || String(product.id);
+    product.slug?.trim() ||
+    String(product.id);
 
   const productPath =
     `/en/${product.collection}/${encodeURIComponent(identifier)}`;
+
+  /* ========================================================
+     RESOLVE PRODUCT CATEGORY LABEL
+
+     Match the actual admin category ID or name.
+
+     Never display an internal category ID to the customer.
+  ======================================================== */
+
+  const matchingCategory = categories.find(
+    (category) =>
+      category.key !== "all" &&
+      product.categories.some(
+        (value) =>
+          value === category.key ||
+          value.trim().toLowerCase() ===
+            category.label.trim().toLowerCase(),
+      ),
+  );
+
+  const categoryLabel =
+    matchingCategory?.label ||
+    collectionName;
 
   return (
     <motion.article
@@ -554,62 +547,52 @@ function ProductCard({
       }}
       className="
         h-full min-w-0
-
-        border border-border
-        bg-soft-white
-
+        border border-[#D8C9B7]
+        bg-[#FCF7F0]
         transition-shadow duration-500
-
-        hover:shadow-[0_12px_30px_rgba(45,27,17,0.08)]
+        hover:shadow-[0_12px_30px_rgba(40,25,15,0.08)]
       "
     >
       <Link
         to={productPath}
-        className={`
-          group flex h-full flex-col
-
-          ${focusClass}
-        `}
+        aria-label={`View ${product.name}`}
+        className={`group flex h-full flex-col ${focusClass}`}
       >
         {/* ==================================================
             PRODUCT IMAGE
 
-            Jewellery — 3:2 landscape.
-            Anarkali — 4:5 portrait.
-
-            Jewellery fills its entire image container.
+            Jewellery: landscape 3:2
+            Anarkalis: portrait 4:5
         =================================================== */}
 
         <div
           className={`
             relative w-full overflow-hidden
-
-            bg-beige
+            bg-[#E8DACB]
 
             ${
               jewellery
-                ? "aspect-[3/2]"
+                ? "aspect-3/2"
                 : "aspect-4/5"
             }
           `}
         >
           <SafeImage
-            key={product.image}
+            key={product.image || "unavailable"}
             src={product.image}
             alt={product.name}
             eager={index < 4}
             className={`
               absolute inset-0
-
               block h-full w-full
+              object-center
+              transition-transform duration-700 ease-out
 
               ${
                 jewellery
-                  ? "object-cover"
+                  ? "object-cover motion-safe:group-hover:scale-[1.04]"
                   : "object-contain"
               }
-
-              object-center
             `}
           />
 
@@ -619,43 +602,32 @@ function ProductCard({
             <span
               className="
                 absolute left-3 top-3
-
-                bg-ivory px-3 py-1.5
-
+                bg-[#FCF7F0] px-3 py-1.5
                 text-[10px] uppercase
                 tracking-[0.12em]
-
-                text-brown!
+                text-[#49301F]!
               "
             >
               Featured
             </span>
           )}
 
-          {/* Product detail arrow */}
+          {/* Product detail hover arrow */}
 
           <span
             aria-hidden="true"
             className="
               absolute bottom-4 right-4
-
-              flex h-10 w-10
-              items-center justify-center
-
+              flex h-10 w-10 items-center justify-center
               rounded-full
-
-              border border-ivory/80
-
-              bg-brown-deep/40
-              text-warm-white!
-
+              border border-[#FCF7F0]/80
+              bg-[#28190F]/40
+              text-[#FCF7F0]!
               backdrop-blur-sm
-
               transition-all duration-500
-
-              group-hover:border-gold-light
-              group-hover:bg-gold-light
-              group-hover:text-ink!
+              group-hover:border-[#D6B88E]
+              group-hover:bg-[#D6B88E]
+              group-hover:text-[#28190F]!
             "
           >
             <ArrowUpRight
@@ -663,7 +635,6 @@ function ProductCard({
               strokeWidth={1.4}
               className="
                 transition-transform duration-300
-
                 motion-safe:group-hover:translate-x-0.5
                 motion-safe:group-hover:-translate-y-0.5
               "
@@ -676,61 +647,64 @@ function ProductCard({
         =================================================== */}
 
         <div className="flex flex-1 flex-col p-4 sm:p-5">
+          {/* Live category label */}
+
           <p
             className="
               text-[10px] font-medium uppercase
               tracking-[0.15em]
-              text-gold-dark!
+              text-[#87623E]!
             "
           >
-            {collectionName}
+            {categoryLabel}
           </p>
+
+          {/* Product name */}
 
           <h2
             className="
-              mt-2 font-display
-
-              text-[25px] leading-tight
-              text-ink!
-
+              mt-2 font-display text-[25px]
+              leading-tight wrap-break-word
+              text-[#28190F]!
               transition-colors duration-300
-
-              group-hover:text-gold-dark!
+              group-hover:text-[#87623E]!
             "
           >
             {product.name}
           </h2>
 
-          <p
-            className="
-              mt-3 line-clamp-3
+          {/* Product description */}
 
-              font-display text-[15px]
-              leading-relaxed
+          {product.description?.trim() && (
+            <p
+              className="
+                mt-3 line-clamp-3
+                font-display text-[15px]
+                leading-relaxed
+                text-[#604531]!
+              "
+            >
+              {product.description}
+            </p>
+          )}
 
-              text-muted!
-            "
-          >
-            {product.description}
-          </p>
-
-          {/* Product colour and detail navigation */}
+          {/* Product colour and details link */}
 
           <div className="mt-auto pt-5">
             <div
               className="
                 flex flex-wrap items-center
                 justify-between gap-3
-
-                border-t border-border pt-4
+                border-t border-[#D8C9B7]
+                pt-4
               "
             >
-              {product.color && (
+              {product.color?.trim() && (
                 <span
                   className="
                     text-[10px] uppercase
                     tracking-widest
-                    text-muted!
+                    text-[#604531]!
                   "
                 >
                   {product.color}
@@ -740,30 +714,27 @@ function ProductCard({
               <span
                 className="
                   ml-auto inline-flex items-center gap-2
-
                   text-[10px] font-medium uppercase
                   tracking-[0.12em]
-
-                  text-brown!
+                  text-[#49301F]!
                 "
               >
                 <span className="relative">
                   View Details
 
+                  {/* Animated gold underline */}
+
                   <span
                     aria-hidden="true"
                     className="
                       absolute -bottom-1 left-0
-
                       h-px w-full
                       origin-left scale-x-0
-
-                      bg-gold
-
+                      bg-[#BD9866]
                       transition-transform duration-300
-
                       group-hover:scale-x-100
                       group-focus-visible:scale-x-100
+                      motion-reduce:transition-none
                     "
                   />
                 </span>
@@ -774,7 +745,6 @@ function ProductCard({
                   aria-hidden="true"
                   className="
                     transition-transform duration-300
-
                     motion-safe:group-hover:translate-x-0.5
                     motion-safe:group-hover:-translate-y-0.5
                   "
@@ -789,7 +759,7 @@ function ProductCard({
 }
 
 /* ==========================================================
-   MAIN COLLECTION SHOWCASE
+   MAIN COLLECTION SHOWCASE COMPONENT
 ========================================================== */
 
 export default function CollectionShowcase({
@@ -818,19 +788,38 @@ export default function CollectionShowcase({
   const reduceMotion = useReducedMotion();
 
   /* ========================================================
-     EDITORIAL IMAGE CONFIGURATION
+     EDITORIAL IMAGE
 
-     Jewellery automatically uses its hero cover image.
+     Respect the image supplied by the collection page.
 
-     Other collections use the specified editorial image.
+     Jewellery:
+     /images/jewellery-collection.png
 
-     If an editorial image is not provided,
-     the existing hero image is used.
+     Anarkalis:
+     /images/anarkali-editorial.png
+
+     Only use heroImage when no editorial image is supplied.
   ======================================================== */
 
-  const resolvedEditorialImage = jewellery
-    ? heroImage
-    : editorialImage || heroImage;
+  const resolvedEditorialImage =
+    editorialImage?.trim() ||
+    heroImage;
+
+  /* ========================================================
+     CATEGORY STATE
+  ======================================================== */
+
+  const hasCategories =
+    categories.length > 0 &&
+    Boolean(onCategoryChange);
+
+  const categoryUnavailable =
+    hasCategories &&
+    activeCategory !== "all" &&
+    !categories.some(
+      (category) =>
+        category.key === activeCategory,
+    );
 
   /* ========================================================
      SHARED FADE ANIMATION
@@ -857,31 +846,41 @@ export default function CollectionShowcase({
     },
   };
 
+  /* ========================================================
+     PRODUCT DATA
+
+     Products supplied by the collection page are already
+     filtered and sorted using the admin product service.
+
+     Do not filter them again or introduce static products.
+  ======================================================== */
+
+  const visibleProducts =
+    categoryUnavailable ? [] : products;
+
   return (
     <main
+      lang="en"
       className="
         mc-theme min-h-screen
-        bg-ivory text-ink
+        bg-[#F8F0E6]!
+        text-[#28190F]!
       "
     >
       {/* ====================================================
           HERO SECTION
-          PNG BACKGROUND IMAGE
       ===================================================== */}
 
       <section
         className="
           relative isolate flex min-h-67.5
-
           items-center overflow-hidden
-
-          bg-brown-deep
-
+          bg-[#28190F]
           sm:min-h-77.5
           lg:min-h-85
         "
       >
-        {/* Hero background fade animation */}
+        {/* Hero PNG image with fade animation */}
 
         <motion.img
           key={heroImage}
@@ -894,15 +893,13 @@ export default function CollectionShowcase({
           initial={
             reduceMotion
               ? false
-              : {
-                  opacity: 0,
-                }
+              : { opacity: 0 }
           }
           animate={{
             opacity: 1,
           }}
           transition={{
-            duration: reduceMotion ? 0 : 0.6,
+            duration: reduceMotion ? 0 : 0.8,
           }}
           onError={(event) => {
             event.currentTarget.style.visibility =
@@ -911,11 +908,8 @@ export default function CollectionShowcase({
           className="
             pointer-events-none
             absolute inset-0 z-0
-
             h-full w-full
-
-            object-cover
-            object-[65%_center]
+            object-cover object-[65%_center]
           "
         />
 
@@ -928,15 +922,8 @@ export default function CollectionShowcase({
             absolute inset-0 z-10
           "
           style={{
-            background: `
-              linear-gradient(
-                90deg,
-                rgba(45,27,17,0.88) 0%,
-                rgba(45,27,17,0.65) 30%,
-                rgba(45,27,17,0.28) 60%,
-                rgba(45,27,17,0.08) 100%
-              )
-            `,
+            background:
+              "linear-gradient(90deg, rgba(40,25,15,0.88) 0%, rgba(40,25,15,0.65) 30%, rgba(40,25,15,0.28) 60%, rgba(40,25,15,0.08) 100%)",
           }}
         />
 
@@ -945,15 +932,13 @@ export default function CollectionShowcase({
         <div
           className="
             relative z-20
-
             mx-auto w-full max-w-[1600px]
-
             px-6 py-12
             sm:px-10 lg:px-16
           "
         >
           <motion.div
-            key={title}
+            key={`${title}-${activeCategory}`}
             initial={
               reduceMotion
                 ? false
@@ -975,9 +960,8 @@ export default function CollectionShowcase({
               className="
                 font-display text-[38px]
                 leading-[1.08]
-
-                text-warm-white!
-
+                wrap-break-word
+                text-[#FCF7F0]!
                 sm:text-[46px]
                 lg:text-[54px]
               "
@@ -988,12 +972,9 @@ export default function CollectionShowcase({
             <p
               className="
                 mt-4 max-w-120
-
                 font-display text-[17px]
                 leading-relaxed
-
-                text-warm-white!
-
+                text-[#FCF7F0]!
                 sm:text-lg
               "
             >
@@ -1013,24 +994,25 @@ export default function CollectionShowcase({
 
       <section
         className="
-          border-b border-border
-          bg-ivory
+          border-b border-[#D8C9B7]
+          bg-[#F8F0E6]
         "
       >
         <div
           className="
             mx-auto max-w-[1600px]
-
             px-5 py-5
             sm:px-10 lg:px-12
           "
         >
-          {/* Category tabs */}
+          {/* Dynamic admin-managed category tabs */}
 
-          {categories.length > 0 && (
+          {hasCategories && (
             <nav
-              aria-label="Collection categories"
-              className="flex flex-wrap items-center gap-2"
+              aria-label={`${collectionName} categories`}
+              className="
+                flex flex-wrap items-center gap-2
+              "
             >
               {categories.map((category) => {
                 const active =
@@ -1041,26 +1023,23 @@ export default function CollectionShowcase({
                     key={category.key}
                     type="button"
                     aria-pressed={active}
-                    onClick={() =>
-                      onCategoryChange?.(category.key)
-                    }
+                    onClick={() => {
+                      onCategoryChange?.(category.key);
+                    }}
                     className={`
                       inline-flex min-h-11
                       items-center justify-center
-
                       border px-4 py-3
-
-                      text-[11px] uppercase
-                      tracking-widest
-
+                      text-center text-[11px]
+                      uppercase tracking-widest
                       transition-colors duration-300
 
                       ${focusClass}
 
                       ${
                         active
-                          ? "border-brown-deep bg-brown-deep text-warm-white!"
-                          : "border-border text-brown! hover:border-gold hover:bg-beige"
+                          ? "border-[#49301F] bg-[#49301F] text-[#FCF7F0]!"
+                          : "border-[#D8C9B7] text-[#49301F]! hover:border-[#BD9866] hover:bg-[#E8DACB]"
                       }
                     `}
                   >
@@ -1079,40 +1058,43 @@ export default function CollectionShowcase({
               justify-between gap-4
 
               ${
-                categories.length > 0
-                  ? "mt-4 border-t border-border/60 pt-4"
+                hasCategories
+                  ? "mt-4 border-t border-[#D8C9B7]/60 pt-4"
                   : ""
               }
             `}
           >
-            {categories.length === 0 && (
+            {!hasCategories && (
               <h2
                 className="
                   font-display text-[27px]
-                  text-ink!
+                  text-[#28190F]!
                 "
               >
                 Explore {collectionName}
               </h2>
             )}
 
+            {/* Product count and sort */}
+
             <div
               className="
-                ml-auto flex w-full flex-wrap
-
-                items-center justify-between gap-4
-
-                sm:w-auto sm:justify-end
+                ml-auto flex w-full flex-col
+                items-start gap-4
+                sm:w-auto sm:flex-row
+                sm:items-center sm:justify-end
               "
             >
-              {/* Product count */}
-
               <p
+                role="status"
                 aria-live="polite"
-                className="text-sm text-muted!"
+                className="
+                  shrink-0 text-sm
+                  text-[#604531]!
+                "
               >
-                {products.length}{" "}
-                {products.length === 1
+                {visibleProducts.length}{" "}
+                {visibleProducts.length === 1
                   ? "piece"
                   : "pieces"}
               </p>
@@ -1127,91 +1109,102 @@ export default function CollectionShowcase({
       </section>
 
       {/* ====================================================
-          PRODUCT GRID
+          PRODUCT COLLECTION GRID
 
-          One product: Centred single card.
-          Two products: Centred equal-sized cards.
-          More products: Responsive grid.
+          One product: centered.
+          Two products: centered equal-sized cards.
+          More products: responsive grid.
       ===================================================== */}
 
       <section
+        aria-label={`${collectionName} collection`}
         className="
           mx-auto max-w-[1600px]
-
           px-5 py-8
           sm:px-10 sm:py-10
           lg:px-12 lg:py-12
         "
       >
-        {products.length > 0 ? (
+        {visibleProducts.length > 0 ? (
           <div
             key={`${activeCategory}-${sort}`}
             className={`
               mx-auto grid auto-rows-fr
-
-              grid-cols-1 gap-5
+              grid-cols-1 items-stretch gap-5
 
               ${
-                products.length === 1
-                  ? "max-w-[420px]"
-                  : products.length === 2
-                    ? "max-w-[860px] min-[480px]:grid-cols-2"
-                    : "min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+                visibleProducts.length === 1
+                  ? "max-w-105"
+                  : visibleProducts.length === 2
+                    ? "max-w-215 min-[480px]:grid-cols-2"
+                    : visibleProducts.length === 3
+                      ? "max-w-330 min-[480px]:grid-cols-2 lg:grid-cols-3"
+                      : "min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
               }
             `}
           >
-            {products.map((product, index) => (
+            {visibleProducts.map((product, index) => (
               <ProductCard
                 key={product.id}
                 product={product}
                 index={index}
                 jewellery={jewellery}
                 collectionName={collectionName}
+                categories={categories}
               />
             ))}
           </div>
         ) : (
-          /* Empty collection state */
-
-          <div
+          <motion.div
+            initial={
+              reduceMotion
+                ? false
+                : { opacity: 0 }
+            }
+            animate={{
+              opacity: 1,
+            }}
+            transition={{
+              duration: reduceMotion ? 0 : 0.4,
+            }}
             className="
               flex min-h-60 flex-col
-
               items-center justify-center
-
-              border border-border
-              bg-soft-white
-
+              border border-[#D8C9B7]
+              bg-[#FCF7F0]
               px-6 py-10 text-center
             "
           >
+            {/* Empty collection state */}
+
             <Diamond
               size={30}
               strokeWidth={1.2}
-              className="mb-4 text-gold"
+              className="mb-4 text-[#BD9866]"
               aria-hidden="true"
             />
 
             <h2
               className="
                 font-display text-3xl
-                text-ink!
+                text-[#28190F]!
               "
             >
-              No Pieces Found
+              {categoryUnavailable
+                ? "Category Unavailable"
+                : "No Pieces Found"}
             </h2>
 
             <p
               className="
-                mt-3 max-w-sm
-
+                mt-3 max-w-md
                 text-sm leading-relaxed
-                text-muted!
+                text-[#604531]!
               "
             >
-              Contact our showroom to discover
-              available pieces and receive
-              personalised styling advice.
+              {categoryUnavailable
+                ? "This category is currently unavailable. Please explore our complete collection."
+                : "Contact our showroom to discover available pieces and receive personalised styling advice."}
             </p>
 
             <div className="mt-6">
@@ -1219,12 +1212,14 @@ export default function CollectionShowcase({
               onCategoryChange ? (
                 <button
                   type="button"
-                  onClick={() =>
-                    onCategoryChange("all")
-                  }
+                  onClick={() => {
+                    onCategoryChange("all");
+                  }}
                   className={`
-                    border-b border-gold
-                    pb-1 text-sm text-brown!
+                    border-b border-[#BD9866]
+                    pb-1 text-sm text-[#49301F]!
+                    transition-colors
+                    hover:text-[#87623E]!
 
                     ${focusClass}
                   `}
@@ -1235,110 +1230,75 @@ export default function CollectionShowcase({
                 <AppointmentButton />
               )}
             </div>
-          </div>
+          </motion.div>
         )}
       </section>
 
       {/* ====================================================
-          CORRECTED EDITORIAL SECTION
+          EDITORIAL SECTION
 
-          Jewellery:
-          Uses the existing Jewellery hero cover.
+          Uses the actual image supplied by each page.
 
-          Anarkali:
-          Uses its separate editorial image.
-
-          Equal-height image and content.
-          No empty beige strips.
-          No uneven bottom edges.
+          No forced Jewellery hero-image override.
+          Equal-height columns on desktop.
       ===================================================== */}
 
-      <section
-        className="
-          px-5 pb-10
-          sm:px-10 lg:px-12
-        "
-      >
+      <section className="px-5 pb-10 sm:px-10 lg:px-12">
         <motion.div
           {...reveal}
           className={`
-            mx-auto grid w-full max-w-[1100px]
-
+            mx-auto grid w-full max-w-275
             items-stretch overflow-hidden
-
-            bg-beige
+            border border-[#D8C9B7]
+            bg-[#E8DACB]
 
             ${
               jewellery
-                ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
-                : "xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+                ? "md:grid-cols-2"
+                : "md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
             }
           `}
         >
-          {/* ==================================================
-              EDITORIAL IMAGE
-
-              Fills the complete left column.
-
-              Mobile: Natural landscape proportions.
-              Desktop: Matches the text container height.
-          =================================================== */}
+          {/* Editorial image */}
 
           <div
             className="
               relative min-w-0
-
-              aspect-[3/2]
-
+              aspect-3/2
               overflow-hidden
-
-              bg-beige
-
-              xl:aspect-auto
-              xl:min-h-[340px]
+              bg-[#E8DACB]
+              md:aspect-auto md:min-h-85
             "
           >
             <SafeImage
-              key={`${resolvedEditorialImage}-${heroImage}`}
+              key={resolvedEditorialImage}
               src={resolvedEditorialImage}
-              fallbackSrc={heroImage}
               alt={`${collectionName} collection`}
               className="
                 absolute inset-0
-
                 block h-full w-full
-
                 object-cover object-center
               "
             />
           </div>
 
-          {/* ==================================================
-              EDITORIAL CONTENT
-          =================================================== */}
+          {/* Editorial content */}
 
           <div
             className="
               flex min-w-0 flex-col
-
               items-start justify-center
-
-              bg-beige
-
+              bg-[#E8DACB]
               px-6 py-8
-
               sm:px-8
-
-              xl:px-10 xl:py-8
+              lg:px-10
             "
           >
             <h2
               className="
                 font-display text-[30px]
-
                 leading-[1.12]
-                text-ink!
-
+                text-[#28190F]!
                 sm:text-[34px]
                 xl:text-[36px]
               "
@@ -1350,17 +1310,17 @@ export default function CollectionShowcase({
 
             <div
               aria-hidden="true"
-              className="mt-4 h-px w-12 bg-gold"
+              className="
+                mt-4 h-px w-12
+                bg-[#BD9866]
+              "
             />
 
             <p
               className="
-                mt-4
-
-                font-display text-[17px]
-
+                mt-4 font-display text-[17px]
                 leading-[1.6]
-                text-muted!
+                text-[#604531]!
               "
             >
               {editorialDescription}
@@ -1379,14 +1339,9 @@ export default function CollectionShowcase({
 
       <section
         className="
-          border-t border-border
-
-          bg-ivory
-
-          px-6 py-12
-
-          text-center
-
+          border-t border-[#D8C9B7]
+          bg-[#F8F0E6]
+          px-6 py-12 text-center
           sm:py-14 lg:py-16
         "
       >
@@ -1397,9 +1352,8 @@ export default function CollectionShowcase({
           <h2
             className="
               font-display text-[32px]
-
-              leading-tight text-ink!
-
+              leading-tight
+              text-[#28190F]!
               sm:text-[40px]
             "
           >
@@ -1409,11 +1363,8 @@ export default function CollectionShowcase({
           <p
             className="
               mx-auto mt-4 max-w-lg
-
-              font-display text-lg
-
-              leading-relaxed
-              text-muted!
+              font-display text-lg leading-relaxed
+              text-[#604531]!
             "
           >
             {appointmentDescription}
@@ -1424,7 +1375,6 @@ export default function CollectionShowcase({
           <div
             className="
               mt-6 flex flex-wrap
-
               items-center justify-center gap-3
             "
           >
@@ -1434,21 +1384,14 @@ export default function CollectionShowcase({
               to="/en/collections"
               className={`
                 group inline-flex min-h-12
-
                 items-center justify-center gap-3
-
-                border border-brown-deep
-
+                border border-[#49301F]
                 px-6 py-3.5
-
                 text-[11px] uppercase
                 tracking-[0.12em]
-
-                text-brown-deep!
-
+                text-[#49301F]!
                 transition-colors duration-300
-
-                hover:bg-beige
+                hover:bg-[#E8DACB]
 
                 ${focusClass}
               `}
@@ -1459,7 +1402,6 @@ export default function CollectionShowcase({
                 aria-hidden="true"
                 className="
                   transition-transform duration-300
-
                   motion-safe:group-hover:-translate-x-0.5
                 "
               />
@@ -1469,6 +1411,8 @@ export default function CollectionShowcase({
           </div>
         </motion.div>
       </section>
+
+      {/* Header and Footer are rendered globally in App.tsx. */}
     </main>
   );
 }

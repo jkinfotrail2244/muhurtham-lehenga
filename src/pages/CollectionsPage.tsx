@@ -20,9 +20,14 @@ import {
   useLocation,
 } from "react-router-dom";
 
-/* =========================================================
+import {
+  useCategories,
+  normalizeCategory,
+} from "../admin/services/categoryService";
+
+/* ==========================================================
    ROUTES
-========================================================= */
+========================================================== */
 
 const ROUTE_PREFIX = "/en";
 
@@ -35,18 +40,14 @@ const APPOINTMENT_PATH =
 const ANARKALI_PATH =
   `${ROUTE_PREFIX}/anarkalis`;
 
-/* =========================================================
+/* ==========================================================
    COLLECTION IMAGE CONFIGURATION
 
-   These images are exclusively used on the Collections page.
+   All images are independent from individual product images.
 
-   They are independent from:
-
-   - Individual product images
-   - Product detail images
-   - Admin-managed product images
-   - Individual collection hero images
-========================================================= */
+   This configuration will be connected to website management
+   when we implement the media synchronization service.
+========================================================== */
 
 const COLLECTION_IMAGES = {
   hero: "/images/collectionpage1.png",
@@ -70,29 +71,41 @@ const COLLECTION_IMAGES = {
     "/images/jewellery-cover.png",
 
   anarkaliFeature:
-    "/images//anarkali-cover.png",
+    "/images/anarkali-cover.png",
 };
 
-/* =========================================================
-   COLLECTION TYPES
-========================================================= */
+/* ==========================================================
+   TYPES
+========================================================== */
 
 type Collection = {
+  id: string;
   title: string;
-
   coverImage: string;
-
   path: string;
-
   position?: string;
 };
 
-/* =========================================================
+type CollectionImageProps = {
+  src: string;
+  alt: string;
+  position?: string;
+  feature?: boolean;
+  eager?: boolean;
+};
+
+type CollectionDetailLayoutProps = {
+  children?: ReactNode;
+};
+
+/* ==========================================================
    COLLECTION DATA
-========================================================= */
+========================================================== */
 
 const collections: Collection[] = [
   {
+    id: "bridal-lehengas",
+
     title: "Bridal Lehengas",
 
     coverImage: COLLECTION_IMAGES.bridalLehengas,
@@ -103,6 +116,8 @@ const collections: Collection[] = [
   },
 
   {
+    id: "guest-lehengas",
+
     title: "Guest Lehengas",
 
     coverImage: COLLECTION_IMAGES.guestLehengas,
@@ -113,6 +128,8 @@ const collections: Collection[] = [
   },
 
   {
+    id: "partywear-sarees",
+
     title: "Partywear Sarees",
 
     coverImage: COLLECTION_IMAGES.partywearSarees,
@@ -123,6 +140,8 @@ const collections: Collection[] = [
   },
 
   {
+    id: "sherwanis",
+
     title: "Sherwanis",
 
     coverImage: COLLECTION_IMAGES.sherwanis,
@@ -133,6 +152,8 @@ const collections: Collection[] = [
   },
 
   {
+    id: "anarkalis",
+
     title: "Anarkali Collection",
 
     coverImage: COLLECTION_IMAGES.anarkali,
@@ -143,6 +164,8 @@ const collections: Collection[] = [
   },
 
   {
+    id: "jewellery",
+
     title: "Jewellery",
 
     coverImage: COLLECTION_IMAGES.jewellery,
@@ -153,14 +176,11 @@ const collections: Collection[] = [
   },
 ];
 
-/* =========================================================
+/* ==========================================================
    COLLECTION ROUTE LABELS
-========================================================= */
+========================================================== */
 
-const collectionRouteLabels: Record<
-  string,
-  string
-> = {
+const collectionRouteLabels: Record<string, string> = {
   lehengas: "Lehengas",
 
   sarees: "Sarees",
@@ -174,535 +194,87 @@ const collectionRouteLabels: Record<
   collections: "Collection",
 };
 
-/* =========================================================
-   SHARED COLLECTION THEME
+/* ==========================================================
+   EXISTING CATEGORY ROUTE LABELS
 
-   Uses the global MUHURTHAM colour palette from index.css.
+   Used for compatibility with previous category URLs.
+========================================================== */
 
-   Champagne Ivory : #FAF2EA
-   Warm Porcelain  : #FFF7EF
-   Soft Champagne  : #F3E8DC
-   Warm Sand       : #E8DACC
-   Champagne Gold  : #B79561
-   Warm Brown      : #503322
-   Deep Chocolate  : #2D1B11
-========================================================= */
+const legacyCategoryLabels: Record<
+  string,
+  Record<string, string>
+> = {
+  lehengas: {
+    bridal: "Bridal Lehengas",
+    occasion: "Guest Lehengas",
+    guest: "Guest Lehengas",
+  },
+
+  sarees: {
+    bridal: "Bridal Sarees",
+    occasion: "Occasion Sarees",
+    kanjivaram: "Kanjivaram Sarees",
+  },
+
+  sherwanis: {
+    groom: "Groom Sherwanis",
+    occasion: "Occasion Sherwanis",
+  },
+
+  anarkalis: {
+    anarkali: "Anarkalis",
+    anarkalis: "Anarkalis",
+  },
+
+  jewellery: {
+    bridal: "Bridal Jewellery",
+    necklaces: "Necklace Sets",
+    earrings: "Earrings",
+    bangles: "Bangles & Bracelets",
+    "maang tikka": "Maang Tikka",
+    accessories: "Accessories",
+  },
+};
+
+/* ==========================================================
+   SHARED STYLES
+========================================================== */
+
+const focusClass = `
+  focus-visible:outline-2
+  focus-visible:outline-offset-4
+  focus-visible:outline-[#BD9866]
+`;
+
+/* ==========================================================
+   LEGACY COLLECTION THEME COMPATIBILITY
+
+   Preserves styling support for collection routes that
+   still use the original semantic CSS classes.
+========================================================== */
 
 const collectionTheme = `
   .mc-collections-page,
   .mc-detail {
-    --mc-ivory: var(--muh-ivory, #FAF2EA);
-    --mc-porcelain: var(--muh-white, #FFF7EF);
-    --mc-brown: var(--muh-ink, #241810);
-    --mc-chocolate: var(--muh-brown, #503322);
-    --mc-deep-chocolate: var(--muh-brown-deep, #2D1B11);
-    --mc-gold: var(--muh-gold-light, #D6B88E);
-    --mc-dark-gold: var(--muh-gold, #B79561);
-    --mc-antique-gold: var(--muh-gold-dark, #947044);
-    --mc-beige: var(--muh-beige, #E8DACC);
-    --mc-border: var(--muh-border, #D7C6B5);
-    --mc-muted: var(--muh-muted, #705A49);
+    --mc-ivory: #F8F0E6;
+    --mc-porcelain: #FCF7F0;
+    --mc-brown: #28190F;
+    --mc-chocolate: #49301F;
+    --mc-deep-chocolate: #28190F;
+    --mc-gold: #D6B88E;
+    --mc-dark-gold: #BD9866;
+    --mc-antique-gold: #87623E;
+    --mc-beige: #E8DACB;
+    --mc-border: #D8C9B7;
+    --mc-muted: #604531;
 
     background-color: var(--mc-ivory);
     color: var(--mc-brown);
   }
-
-  /* =====================================================
-     HERO SECTION
-  ===================================================== */
-
-  .mc-hero {
-    position: relative;
-    isolation: isolate;
-
-    display: flex;
-    align-items: center;
-
-    min-height: 430px;
-
-    overflow: hidden;
-
-    background-color: var(--mc-deep-chocolate);
-  }
-
-  .mc-hero-image {
-    position: absolute;
-    inset: 0;
-
-    width: 100%;
-    height: 100%;
-
-    object-fit: cover;
-    object-position: center 45%;
-
-    z-index: -2;
-  }
-
-  .mc-hero-overlay {
-    position: absolute;
-    inset: 0;
-
-    z-index: -1;
-
-    background: linear-gradient(
-      90deg,
-      rgba(45, 27, 17, 0.94) 0%,
-      rgba(45, 27, 17, 0.68) 30%,
-      rgba(45, 27, 17, 0.18) 65%,
-      transparent 100%
-    );
-  }
-
-  .mc-hero-content {
-    width: 100%;
-    max-width: 1440px;
-
-    margin: auto;
-    padding: 48px 64px;
-  }
-
-  .mc-hero-title {
-    margin: 0;
-
-    font-size: clamp(42px, 5vw, 66px);
-    font-weight: 400;
-    line-height: 1.08;
-
-    color: var(--mc-porcelain);
-  }
-
-  .mc-hero-description {
-    max-width: 420px;
-
-    margin-top: 18px;
-
-    font-size: 20px;
-    line-height: 1.6;
-
-    color: var(--mc-porcelain);
-  }
-
-  /* =====================================================
-     SILK RIBBON BUTTON
-  ===================================================== */
-
-  .mc-button {
-    position: relative;
-    isolation: isolate;
-
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-
-    gap: 12px;
-
-    min-height: 48px;
-
-    padding: 13px 28px;
-
-    overflow: hidden;
-
-    border: 1px solid var(--mc-deep-chocolate);
-
-    background-color: var(--mc-deep-chocolate);
-
-    color: var(--mc-porcelain);
-
-    font-size: 11px;
-    font-weight: 500;
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
-    text-decoration: none;
-
-    transition:
-      color 0.4s ease,
-      border-color 0.4s ease;
-  }
-
-  .mc-button-light {
-    background-color: var(--mc-ivory);
-
-    border-color: var(--mc-ivory);
-
-    color: var(--mc-brown);
-  }
-
-  .mc-button-outline {
-    background-color: transparent;
-
-    border-color: var(--mc-chocolate);
-
-    color: var(--mc-chocolate);
-  }
-
-  /* Gold ribbon animation */
-
-  .mc-button::before {
-    position: absolute;
-    inset: 0;
-
-    content: "";
-
-    z-index: -2;
-
-    background-color: var(--mc-gold);
-
-    transform: scaleX(0);
-    transform-origin: left;
-
-    transition: transform 0.5s ease;
-  }
-
-  /* Silk reflection animation */
-
-  .mc-button::after {
-    position: absolute;
-
-    inset-block: 0;
-    left: 0;
-
-    width: 35%;
-
-    content: "";
-
-    z-index: -1;
-
-    background: rgba(255, 247, 239, 0.25);
-
-    transform: translateX(-200%) skewX(-20deg);
-
-    transition: transform 0.7s ease;
-  }
-
-  .mc-button:hover::before,
-  .mc-button:focus-visible::before {
-    transform: scaleX(1);
-  }
-
-  .mc-button:hover::after {
-    transform: translateX(400%) skewX(-20deg);
-  }
-
-  .mc-button:hover,
-  .mc-button:focus-visible {
-    color: var(--mc-brown);
-
-    border-color: var(--mc-dark-gold);
-  }
-
-  .mc-button svg {
-    flex-shrink: 0;
-
-    transition: transform 0.3s ease;
-  }
-
-  .mc-button:hover svg,
-  .mc-button:focus-visible svg {
-    transform: translate(3px, -3px);
-  }
-
-  /* =====================================================
-     COLLECTION GRID SECTION
-  ===================================================== */
-
-  .mc-collection-section {
-    max-width: 1260px;
-
-    margin: 0 auto;
-
-    padding: 36px 40px 42px;
-
-    background-color: var(--mc-ivory);
-  }
-
-  .mc-section-title {
-    margin: 0 0 30px;
-
-    font-size: clamp(32px, 4vw, 46px);
-    font-weight: 400;
-    line-height: 1.15;
-
-    text-align: center;
-
-    color: var(--mc-brown);
-  }
-
-  .mc-collection-grid {
-    display: grid;
-
-    grid-template-columns:
-      repeat(3, minmax(0, 1fr));
-
-    align-items: start;
-
-    gap: 28px 24px;
-  }
-
-  /* =====================================================
-     COLLECTION CARDS
-  ===================================================== */
-
-  .mc-collections-page .mc-card {
-    min-width: 0;
-
-    text-align: center;
-  }
-
-  .mc-card-link {
-    display: block;
-
-    text-decoration: none;
-
-    color: var(--mc-brown);
-  }
-
-  /* Collection cover image container */
-
-  .mc-card-image {
-    position: relative;
-
-    width: 100%;
-
-    aspect-ratio: 11 / 10;
-
-    overflow: hidden;
-
-    background-color: var(--mc-beige);
-  }
-
-  /* Dedicated collection cover images */
-
-  .mc-card-image img {
-    position: absolute;
-    inset: 0;
-
-    width: 100%;
-    height: 100%;
-
-    object-fit: cover;
-
-    transition:
-      transform 0.7s ease;
-  }
-
-  .mc-card-link:hover img,
-  .mc-card-link:focus-visible img {
-    transform: scale(1.045);
-  }
-
-  /* Collection title */
-
-  .mc-card-title {
-    margin: 10px 0 0;
-
-    font-size: clamp(18px, 2vw, 25px);
-    font-weight: 500;
-    line-height: 1.25;
-
-    color: var(--mc-brown);
-  }
-
-  .mc-card-title span {
-    position: relative;
-
-    display: inline-block;
-
-    padding-bottom: 5px;
-  }
-
-  /* Animated gold underline */
-
-  .mc-card-title span::after {
-    position: absolute;
-
-    bottom: 0;
-    left: 0;
-
-    width: 100%;
-    height: 1px;
-
-    content: "";
-
-    background-color: var(--mc-dark-gold);
-
-    transform: scaleX(0);
-
-    transform-origin: left;
-
-    transition: transform 0.35s ease;
-  }
-
-  .mc-card-link:hover .mc-card-title span::after,
-  .mc-card-link:focus-visible .mc-card-title span::after {
-    transform: scaleX(1);
-  }
-
-  /* =====================================================
-     COLLECTION IMAGE FALLBACK
-
-     Does not use individual product images as fallback.
-  ===================================================== */
-
-  .mc-image-fallback {
-    position: absolute;
-    inset: 0;
-
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-
-    padding: 16px;
-
-    text-align: center;
-
-    background-color: var(--mc-beige);
-
-    color: var(--mc-antique-gold);
-  }
-
-  .mc-fallback-brand {
-    font-family: "Cinzel", Georgia, serif;
-
-    font-size: clamp(13px, 1.6vw, 20px);
-
-    letter-spacing: 0.12em;
-
-    line-height: 1.2;
-  }
-
-  .mc-fallback-script {
-    margin-top: 4px;
-
-    font-family:
-      "Bickham Script Pro",
-      "Pinyon Script",
-      cursive;
-
-    font-size: clamp(24px, 3vw, 34px);
-
-    line-height: 1.2;
-  }
-
-  .mc-fallback-label {
-    margin-top: 16px;
-
-    font-size: 12px;
-
-    font-style: italic;
-
-    color: var(--mc-muted);
-  }
-
-  /* =====================================================
-     ANARKALI FEATURE BANNER
-
-     Uses its own dedicated feature image.
-  ===================================================== */
-
-  .mc-feature {
-    width: calc(100% - 80px);
-
-    max-width: 1180px;
-
-    margin: 0 auto;
-
-    overflow: hidden;
-
-    background-color: var(--mc-beige);
-
-    scroll-margin-top: 110px;
-  }
-
-  .mc-feature-grid {
-    display: grid;
-
-    grid-template-columns:
-      minmax(0, 1.1fr) minmax(0, 0.9fr);
-
-    align-items: stretch;
-  }
-
-  .mc-feature-image {
-    position: relative;
-
-    min-height: 310px;
-
-    overflow: hidden;
-
-    background-color: var(--mc-beige);
-  }
-
-  .mc-feature-image img {
-    position: absolute;
-    inset: 0;
-
-    width: 100%;
-    height: 100%;
-
-    object-fit: cover;
-  }
-
-  .mc-feature-content {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-
-    padding: 36px 48px;
-  }
-
-  .mc-feature-title {
-    margin: 0;
-
-    font-size: clamp(32px, 4vw, 46px);
-
-    font-weight: 400;
-
-    line-height: 1.1;
-
-    color: var(--mc-brown);
-  }
-
-  .mc-feature-description {
-    margin-top: 12px;
-
-    font-size: 23px;
-
-    font-style: italic;
-
-    color: var(--mc-chocolate);
-  }
-
-  /* =====================================================
-     FINAL APPOINTMENT SECTION
-  ===================================================== */
-
-  .mc-appointment-section {
-    padding: 30px 20px 44px;
-
-    text-align: center;
-
-    background-color: var(--mc-ivory);
-  }
-
-  .mc-appointment-title {
-    margin: 0 0 20px;
-
-    font-size: clamp(26px, 3vw, 36px);
-
-    color: var(--mc-brown);
-  }
-
-  /* =====================================================
-     INDIVIDUAL COLLECTION PAGE LAYOUT
-  ===================================================== */
 
   .mc-detail {
     min-height: 70vh;
   }
-
-  /* Compatibility with existing legacy collection pages */
 
   .mc-detail .bg-ivory {
     background-color: var(--mc-ivory);
@@ -714,7 +286,6 @@ const collectionTheme = `
 
   .mc-detail .bg-ink {
     background-color: var(--mc-deep-chocolate);
-
     color: var(--mc-porcelain);
   }
 
@@ -738,8 +309,6 @@ const collectionTheme = `
     color: var(--mc-muted);
   }
 
-  /* Correct text contrast on dark sections */
-
   .mc-detail .bg-ink .luxury-heading,
   .mc-detail .bg-ink .text-ink,
   .mc-detail .bg-ink .text-white {
@@ -750,173 +319,11 @@ const collectionTheme = `
     color: var(--mc-gold);
   }
 
-  /* =====================================================
-     BACK TO COLLECTIONS
-  ===================================================== */
-
-  .mc-back-bar {
-    background-color: var(--mc-ivory);
-
-    border-bottom: 1px solid var(--mc-border);
-  }
-
-  .mc-back-container {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-
-    gap: 16px;
-
-    max-width: 1440px;
-
-    margin: 0 auto;
-
-    padding: 18px 40px;
-  }
-
-  .mc-back-link {
-    display: inline-flex;
-
-    align-items: center;
-
-    gap: 9px;
-
-    color: var(--mc-chocolate);
-
-    text-decoration: none;
-
-    font-size: 14px;
-
-    transition: color 0.25s ease;
-  }
-
-  .mc-back-link svg {
-    transition: transform 0.3s ease;
-  }
-
-  .mc-back-link:hover {
-    color: var(--mc-antique-gold);
-  }
-
-  .mc-back-link:hover svg {
-    transform: translateX(-5px);
-  }
-
-  .mc-breadcrumb {
-    font-size: 13px;
-
-    color: var(--mc-muted);
-  }
-
-  /* =====================================================
-     KEYBOARD ACCESSIBILITY
-  ===================================================== */
-
   .mc-collections-page a:focus-visible,
   .mc-detail a:focus-visible {
     outline: 2px solid var(--mc-dark-gold);
-
     outline-offset: 4px;
   }
-
-  /* =====================================================
-     TABLET AND MOBILE
-  ===================================================== */
-
-  @media (max-width: 767px) {
-    .mc-hero {
-      min-height: 350px;
-    }
-
-    .mc-hero-content {
-      padding: 35px 24px;
-    }
-
-    .mc-hero-description {
-      max-width: 290px;
-
-      font-size: 17px;
-    }
-
-    .mc-hero-overlay {
-      background: linear-gradient(
-        90deg,
-        rgba(45, 27, 17, 0.92) 0%,
-        rgba(45, 27, 17, 0.52) 65%,
-        rgba(45, 27, 17, 0.18) 100%
-      );
-    }
-
-    .mc-collection-section {
-      padding: 28px 20px 34px;
-    }
-
-    .mc-collection-grid {
-      grid-template-columns:
-        repeat(2, minmax(0, 1fr));
-
-      gap: 24px 14px;
-    }
-
-    .mc-feature {
-      width: calc(100% - 40px);
-    }
-
-    .mc-feature-grid {
-      grid-template-columns: 1fr;
-    }
-
-    .mc-feature-image {
-      min-height: 240px;
-    }
-
-    .mc-feature-content {
-      padding: 28px 24px;
-    }
-
-    .mc-feature-description {
-      font-size: 20px;
-    }
-
-    .mc-back-container {
-      padding: 15px 20px;
-    }
-
-    .mc-breadcrumb {
-      display: none;
-    }
-
-    .mc-button {
-      padding: 13px 20px;
-
-      letter-spacing: 0.1em;
-    }
-  }
-
-  /* Small mobile devices */
-
-  @media (max-width: 380px) {
-    .mc-collection-section {
-      padding-left: 14px;
-      padding-right: 14px;
-    }
-
-    .mc-collection-grid {
-      gap: 20px 10px;
-    }
-
-    .mc-card-title {
-      font-size: 17px;
-    }
-
-    .mc-feature-content {
-      padding: 24px 18px;
-    }
-  }
-
-  /* =====================================================
-     REDUCED MOTION
-  ===================================================== */
 
   @media (prefers-reduced-motion: reduce) {
     .mc-collections-page *,
@@ -926,36 +333,115 @@ const collectionTheme = `
     .mc-detail *::before,
     .mc-detail *::after {
       scroll-behavior: auto !important;
-
       transition: none !important;
-    }
-
-    .mc-card-link:hover img,
-    .mc-card-link:focus-visible img,
-    .mc-button:hover svg,
-    .mc-back-link:hover svg {
-      transform: none;
-    }
-
-    .mc-button::after {
-      display: none;
     }
   }
 `;
 
-/* =========================================================
-   COLLECTION STYLES
-========================================================= */
+/* ==========================================================
+   COLLECTION STYLE COMPONENT
+========================================================== */
 
 function CollectionStyles() {
+  return <style>{collectionTheme}</style>;
+}
+
+/* ==========================================================
+   ANIMATED COLLECTION BUTTON
+
+   Silk ribbon reveal animation
+========================================================== */
+
+type CollectionButtonProps = {
+  to: string;
+  children: ReactNode;
+  variant?: "dark" | "light" | "outline";
+};
+
+function CollectionButton({
+  to,
+  children,
+  variant = "dark",
+}: CollectionButtonProps) {
+  const variantClass =
+    variant === "light"
+      ? "border-[#FCF7F0] bg-[#FCF7F0] text-[#28190F]!"
+      : variant === "outline"
+        ? "border-[#49301F] bg-transparent text-[#49301F]!"
+        : "border-[#49301F] bg-[#49301F] text-[#FCF7F0]!";
+
   return (
-    <style>{collectionTheme}</style>
+    <Link
+      to={to}
+      className={`
+        group relative isolate inline-flex
+        min-h-12 items-center justify-center
+        gap-3 overflow-hidden border
+        px-5 py-3.5 sm:px-7
+        text-[11px] font-medium uppercase
+        tracking-[0.15em]
+        transition-colors duration-500
+
+        ${variantClass}
+        ${focusClass}
+
+        hover:border-[#BD9866]
+        hover:text-[#28190F]!
+        focus-visible:text-[#28190F]!
+      `}
+    >
+      {/* Silk ribbon animation */}
+
+      <span
+        aria-hidden="true"
+        className="
+          pointer-events-none
+          absolute inset-0 -z-10
+          origin-left scale-x-0
+          bg-[#D6B88E]
+          transition-transform duration-500 ease-out
+          group-hover:scale-x-100
+          group-focus-visible:scale-x-100
+          motion-reduce:transition-none
+        "
+      />
+
+      {/* Silk light reflection */}
+
+      <span
+        aria-hidden="true"
+        className="
+          pointer-events-none
+          absolute inset-y-0 left-0 -z-10
+          w-1/3 translate-x-[-200%]
+          skew-x-[-20deg]
+          bg-white/25
+          transition-transform duration-700
+          group-hover:translate-x-[400%]
+          group-focus-visible:translate-x-[400%]
+          motion-reduce:hidden
+        "
+      />
+
+      <span>{children}</span>
+
+      <ArrowUpRight
+        size={15}
+        strokeWidth={1.4}
+        aria-hidden="true"
+        className="
+          shrink-0 transition-transform duration-300
+          motion-safe:group-hover:translate-x-0.5
+          motion-safe:group-hover:-translate-y-0.5
+        "
+      />
+    </Link>
   );
 }
 
-/* =========================================================
-   APPOINTMENT LINK
-========================================================= */
+/* ==========================================================
+   APPOINTMENT BUTTON
+========================================================== */
 
 function AppointmentLink({
   light = false,
@@ -963,40 +449,23 @@ function AppointmentLink({
   light?: boolean;
 }) {
   return (
-    <Link
+    <CollectionButton
       to={APPOINTMENT_PATH}
-      className={`
-        mc-button
-
-        ${light ? "mc-button-light" : ""}
-      `}
+      variant={light ? "light" : "dark"}
     >
-      <span>Book an Appointment</span>
-
-      <ArrowUpRight
-        size={14}
-        strokeWidth={1.5}
-        aria-hidden="true"
-      />
-    </Link>
+      Book an Appointment
+    </CollectionButton>
   );
 }
 
-/* =========================================================
+/* ==========================================================
    COLLECTION COVER IMAGE COMPONENT
-========================================================= */
 
-type CollectionImageProps = {
-  src: string;
+   Uses dedicated collection images.
 
-  alt: string;
-
-  position?: string;
-
-  feature?: boolean;
-
-  eager?: boolean;
-};
+   Does not use another product or collection photograph
+   when the requested image is missing.
+========================================================== */
 
 function CollectionImage({
   src,
@@ -1005,31 +474,75 @@ function CollectionImage({
   feature = false,
   eager = false,
 }: CollectionImageProps) {
-  const [failed, setFailed] = useState(false);
+  const [failedSource, setFailedSource] =
+    useState<string | null>(null);
+
+  const unavailable =
+    !src || failedSource === src;
 
   return (
     <div
-      className={
-        feature
-          ? "mc-feature-image"
-          : "mc-card-image"
-      }
+      className={`
+        relative w-full min-w-0
+        overflow-hidden
+        bg-[#E8DACB]
+
+        ${
+          feature
+            ? "aspect-3/2 md:aspect-auto md:min-h-77.5"
+            : "aspect-[11/10]"
+        }
+      `}
     >
-      {failed ? (
+      {unavailable ? (
         <div
-          className="mc-image-fallback"
           role="img"
-          aria-label={`${alt}: image unavailable`}
+          aria-label={`${alt} — image unavailable`}
+          className="
+            absolute inset-0
+            flex flex-col items-center justify-center
+            bg-[#E8DACB]
+            px-4 text-center
+          "
         >
-          <span className="mc-fallback-brand">
+          {/* Muhurtham brand fallback */}
+
+          <span
+            className="
+              text-[clamp(13px,1.6vw,20px)]
+              tracking-[0.12em]
+              leading-tight
+              text-[#87623E]!
+            "
+            style={{
+              fontFamily:
+                '"Cinzel", Georgia, serif',
+            }}
+          >
             MUHURTHAM
           </span>
 
-          <span className="mc-fallback-script">
+          <span
+            className="
+              mt-1
+              text-[clamp(24px,3vw,34px)]
+              leading-tight
+              text-[#87623E]!
+            "
+            style={{
+              fontFamily:
+                '"Bickham Script Pro", "Pinyon Script", cursive',
+            }}
+          >
             Collection
           </span>
 
-          <span className="mc-fallback-label">
+          <span
+            className="
+              mt-4 text-xs italic
+              text-[#604531]!
+            "
+          >
             Image unavailable
           </span>
         </div>
@@ -1039,23 +552,36 @@ function CollectionImage({
           alt={alt}
           loading={eager ? "eager" : "lazy"}
           decoding="async"
+          draggable={false}
           style={{
             objectPosition: position,
           }}
-          onError={() => setFailed(true)}
+          onError={() => {
+            setFailedSource(src);
+          }}
+          className={`
+            absolute inset-0
+            h-full w-full object-cover
+            transition-transform duration-700 ease-out
+
+            ${
+              feature
+                ? ""
+                : "motion-safe:group-hover:scale-[1.045] motion-safe:group-focus-visible:scale-[1.045]"
+            }
+          `}
         />
       )}
     </div>
   );
 }
 
-/* =========================================================
+/* ==========================================================
    COLLECTION CARD
-========================================================= */
+========================================================== */
 
 type CollectionCardProps = {
   collection: Collection;
-
   index: number;
 };
 
@@ -1067,7 +593,6 @@ function CollectionCard({
 
   return (
     <motion.article
-      className="mc-card"
       initial={
         reduceMotion
           ? false
@@ -1091,12 +616,14 @@ function CollectionCard({
           ? 0
           : (index % 3) * 0.08,
       }}
+      className="min-w-0 text-center"
     >
       <Link
         to={`${ROUTE_PREFIX}${collection.path}`}
-        className="mc-card-link"
+        aria-label={`Explore ${collection.title}`}
+        className={`group block ${focusClass}`}
       >
-        {/* Dedicated collection cover image */}
+        {/* Dedicated collection cover */}
 
         <CollectionImage
           key={collection.coverImage}
@@ -1108,29 +635,55 @@ function CollectionCard({
 
         {/* Collection name */}
 
-        <h3 className="mc-card-title font-display">
-          <span>{collection.title}</span>
+        <h3
+          className="
+            mt-2.5 font-display
+            text-[18px] font-medium
+            leading-tight
+            text-[#28190F]!
+            sm:text-[22px]
+            lg:text-[25px]
+          "
+        >
+          <span className="relative inline-block pb-1.5">
+            {collection.title}
+
+            {/* Animated gold underline */}
+
+            <span
+              aria-hidden="true"
+              className="
+                absolute bottom-0 left-0
+                h-px w-full
+                origin-left scale-x-0
+                bg-[#BD9866]
+                transition-transform duration-300
+                group-hover:scale-x-100
+                group-focus-visible:scale-x-100
+                motion-reduce:transition-none
+              "
+            />
+          </span>
         </h3>
       </Link>
     </motion.article>
   );
 }
 
-/* =========================================================
+/* ==========================================================
    COLLECTION DETAIL LAYOUT
 
-   Preserves the existing shared collection layout
-   and Back to Collections navigation.
-========================================================= */
-
-type CollectionDetailLayoutProps = {
-  children?: ReactNode;
-};
+   IMPORTANT:
+   This named export is preserved because App.tsx uses it
+   for the individual collection routes.
+========================================================== */
 
 export function CollectionDetailLayout({
   children,
 }: CollectionDetailLayoutProps) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+
+  const registeredCategories = useCategories();
 
   const normalizedPath =
     pathname.replace(/\/+$/, "");
@@ -1142,11 +695,17 @@ export function CollectionDetailLayout({
     pathParts[1] || "";
 
   const routeSlug =
-    pathParts[2];
+    pathParts[2] || "";
 
-  /* =======================================================
-     BREADCRUMB RESOLUTION
-  ======================================================= */
+  const searchParams =
+    new URLSearchParams(search);
+
+  const queryCategory =
+    searchParams.get("category") || "";
+
+  /* ========================================================
+     RESOLVE COLLECTION LABEL
+  ======================================================== */
 
   const currentCollection = collections.find(
     (collection) =>
@@ -1155,115 +714,194 @@ export function CollectionDetailLayout({
   );
 
   let currentTitle =
-    currentCollection?.title;
+    currentCollection?.title ||
+    collectionRouteLabels[collectionSegment] ||
+    "Collection";
 
-  if (!currentTitle) {
-    if (
-      collectionSegment === "collections" &&
-      routeSlug
-    ) {
-      currentTitle =
-        collectionRouteLabels[routeSlug];
+  /* Support legacy collection routes */
+
+  if (
+    collectionSegment === "collections" &&
+    routeSlug
+  ) {
+    const legacyTitle =
+      collectionRouteLabels[routeSlug];
+
+    if (legacyTitle) {
+      currentTitle = legacyTitle;
     }
-
-    currentTitle =
-      currentTitle ||
-      collectionRouteLabels[collectionSegment] ||
-      "Collection";
   }
 
-  /* Saree category pages */
+  /* ========================================================
+     RESOLVE EXISTING CATEGORY ROUTES
+  ======================================================== */
+
+  const legacyPathLabel =
+    legacyCategoryLabels[collectionSegment]?.[
+      normalizeCategory(routeSlug)
+    ];
+
+  if (legacyPathLabel) {
+    currentTitle = legacyPathLabel;
+  }
+
+  /* ========================================================
+     RESOLVE DYNAMIC ADMIN CATEGORY LABEL
+
+     Supports category IDs and category names in the URL.
+  ======================================================== */
 
   if (
-    collectionSegment === "sarees" &&
-    routeSlug === "bridal"
+    queryCategory &&
+    queryCategory.toLowerCase() !== "all"
   ) {
-    currentTitle = "Bridal Sarees";
+    const matchingCategory =
+      registeredCategories.find((category) => {
+        const sameCollection =
+          normalizeCategory(category.collection) ===
+          normalizeCategory(collectionSegment);
+
+        const sameIdentifier =
+          category.id.toLowerCase() ===
+            queryCategory.toLowerCase() ||
+          normalizeCategory(category.name) ===
+            normalizeCategory(queryCategory);
+
+        return (
+          category.active &&
+          sameCollection &&
+          sameIdentifier
+        );
+      });
+
+    if (matchingCategory) {
+      currentTitle = matchingCategory.name;
+    } else {
+      const legacyQueryLabel =
+        legacyCategoryLabels[collectionSegment]?.[
+          normalizeCategory(queryCategory)
+        ];
+
+      if (legacyQueryLabel) {
+        currentTitle = legacyQueryLabel;
+      }
+    }
   }
 
-  /* Sherwani category pages */
-
-  if (
-    collectionSegment === "sherwanis" &&
-    routeSlug === "groom"
-  ) {
-    currentTitle = "Groom Sherwanis";
-  }
-
-  if (
-    collectionSegment === "sherwanis" &&
-    routeSlug === "occasion"
-  ) {
-    currentTitle = "Occasion Sherwanis";
-  }
-
-  /* Scroll to top when route changes */
+  /* ========================================================
+     SCROLL TO TOP WHEN NAVIGATING BETWEEN ROUTES
+  ======================================================== */
 
   useEffect(() => {
     window.scrollTo({
       top: 0,
-
       left: 0,
-
       behavior: "auto",
     });
   }, [pathname]);
 
   return (
     <div
-      className="mc-theme mc-detail"
       lang="en"
+      className="
+        mc-theme mc-detail
+        min-h-[70vh]
+        bg-[#F8F0E6]
+        text-[#28190F]
+      "
     >
       <CollectionStyles />
 
       {/* Back to Collections navigation */}
 
       <nav
-        className="mc-back-bar"
         aria-label="Collection navigation"
+        className="
+          border-b border-[#D8C9B7]
+          bg-[#F8F0E6]
+        "
       >
-        <div className="mc-back-container">
+        <div
+          className="
+            mx-auto flex max-w-360
+            items-center justify-between
+            gap-4 px-5 py-4
+            sm:px-10 sm:py-[18px]
+          "
+        >
+          {/* Back button */}
+
           <Link
             to={COLLECTIONS_PATH}
-            className="mc-back-link font-serif"
+            className={`
+              group inline-flex items-center gap-2
+              font-serif text-sm
+              text-[#49301F]!
+              transition-colors duration-300
+              hover:text-[#87623E]!
+
+              ${focusClass}
+            `}
           >
             <ArrowLeft
               size={19}
               strokeWidth={1.4}
               aria-hidden="true"
+              className="
+                transition-transform duration-300
+                motion-safe:group-hover:-translate-x-1
+              "
             />
 
             Back to Collections
           </Link>
 
-          <span className="mc-breadcrumb font-serif">
+          {/* Dynamic collection breadcrumb */}
+
+          <span
+            className="
+              hidden text-right
+              font-serif text-[13px]
+              text-[#604531]!
+              md:block
+            "
+          >
             Collections / {currentTitle}
           </span>
         </div>
       </nav>
 
-      {/* Collection route content */}
+      {/* Individual collection route content */}
 
       {children ?? <Outlet />}
     </div>
   );
 }
 
-/* =========================================================
+/* ==========================================================
    MAIN COLLECTIONS PAGE
-========================================================= */
+========================================================== */
 
 export default function CollectionsPage() {
   const reduceMotion = useReducedMotion();
 
   const { hash } = useLocation();
 
-  const [heroFailed, setHeroFailed] =
-    useState(false);
+  const [failedHeroSource, setFailedHeroSource] =
+    useState<string | null>(null);
 
-  /* =======================================================
+  const heroImage =
+    COLLECTION_IMAGES.hero;
+
+  const heroUnavailable =
+    !heroImage ||
+    failedHeroSource === heroImage;
+
+  /* ========================================================
      PRESERVE LEGACY ANARKALI ANCHOR LINKS
-  ======================================================= */
+
+     /en/collections#anarkali
+  ======================================================== */
 
   useEffect(() => {
     if (hash === "#anarkali") {
@@ -1271,7 +909,6 @@ export default function CollectionsPage() {
         .getElementById("anarkali")
         ?.scrollIntoView({
           behavior: "auto",
-
           block: "start",
         });
 
@@ -1280,53 +917,91 @@ export default function CollectionsPage() {
 
     window.scrollTo({
       top: 0,
-
       left: 0,
-
       behavior: "auto",
     });
   }, [hash]);
+
+  /* ========================================================
+     RENDER MAIN COLLECTIONS PAGE
+  ======================================================== */
 
   return (
     <main
       lang="en"
       className="
-        mc-theme
-        mc-collections-page
-        overflow-hidden
+        mc-theme mc-collections-page
+        min-h-screen overflow-hidden
+        bg-[#F8F0E6]
+        text-[#28190F]
       "
     >
       <CollectionStyles />
 
-      {/* =================================================
+      {/* ====================================================
           COLLECTIONS HERO SECTION
-      ================================================= */}
+      ===================================================== */}
 
-      <section className="mc-hero">
-        {!heroFailed && (
-          <img
-            src={COLLECTION_IMAGES.hero}
+      <section
+        className="
+          relative isolate flex
+          min-h-87.5 items-center
+          overflow-hidden
+          bg-[#28190F]
+          md:min-h-107.5
+        "
+      >
+        {/* PNG hero background with fade animation */}
+
+        {!heroUnavailable && (
+          <motion.img
+            key={heroImage}
+            src={heroImage}
             alt=""
             aria-hidden="true"
             loading="eager"
             fetchPriority="high"
             decoding="async"
-            className="mc-hero-image"
-            onError={() => setHeroFailed(true)}
+            initial={
+              reduceMotion
+                ? false
+                : { opacity: 0 }
+            }
+            animate={{
+              opacity: 1,
+            }}
+            transition={{
+              duration: reduceMotion ? 0 : 0.8,
+            }}
+            onError={() => {
+              setFailedHeroSource(heroImage);
+            }}
+            className="
+              pointer-events-none
+              absolute inset-0 -z-20
+              h-full w-full
+              object-cover object-[center_45%]
+            "
           />
         )}
 
-        {/* Chocolate gradient overlay */}
+        {/* Chocolate brown gradient overlay */}
 
         <div
-          className="mc-hero-overlay"
           aria-hidden="true"
+          className="
+            pointer-events-none
+            absolute inset-0 -z-10
+          "
+          style={{
+            background:
+              "linear-gradient(90deg, rgba(40,25,15,0.94) 0%, rgba(40,25,15,0.68) 30%, rgba(40,25,15,0.18) 65%, rgba(40,25,15,0.06) 100%)",
+          }}
         />
 
         {/* Hero content */}
 
         <motion.div
-          className="mc-hero-content"
           initial={
             reduceMotion
               ? false
@@ -1340,16 +1015,35 @@ export default function CollectionsPage() {
             y: 0,
           }}
           transition={{
-            duration: reduceMotion
-              ? 0
-              : 0.65,
+            duration: reduceMotion ? 0 : 0.65,
           }}
+          className="
+            mx-auto w-full max-w-360
+            px-6 py-9
+            sm:px-10
+            md:px-16 md:py-12
+          "
         >
-          <h1 className="mc-hero-title font-display">
+          <h1
+            className="
+              font-display
+              text-[clamp(42px,5vw,66px)]
+              font-normal leading-[1.08]
+              text-[#FCF7F0]!
+            "
+          >
             Collections
           </h1>
 
-          <p className="mc-hero-description font-serif">
+          <p
+            className="
+              mt-[18px] max-w-105
+              font-serif text-[17px]
+              leading-relaxed
+              text-[#FCF7F0]!
+              md:text-xl
+            "
+          >
             A curated world of bridal, occasion
             and timeless pieces.
           </p>
@@ -1360,22 +1054,68 @@ export default function CollectionsPage() {
         </motion.div>
       </section>
 
-      {/* =================================================
+      {/* ====================================================
           EXPLORE OUR COLLECTIONS
 
-          Every collection has its own dedicated cover image.
-          No individual product images are used.
-      ================================================= */}
+          Uses separate collection covers.
+          Individual product images are not used.
+      ===================================================== */}
 
-      <section className="mc-collection-section">
-        <h2 className="mc-section-title font-display">
+      <section
+        aria-label="Explore our collections"
+        className="
+          mx-auto max-w-[1260px]
+          px-4 pb-9 pt-7
+          sm:px-5
+          md:px-10 md:pb-[42px] md:pt-9
+        "
+      >
+        <motion.h2
+          initial={
+            reduceMotion
+              ? false
+              : {
+                  opacity: 0,
+                  y: 12,
+                }
+          }
+          whileInView={{
+            opacity: 1,
+            y: 0,
+          }}
+          viewport={{
+            once: true,
+            amount: 0.2,
+          }}
+          transition={{
+            duration: reduceMotion ? 0 : 0.55,
+          }}
+          className="
+            mb-7 text-center
+            font-display
+            text-[clamp(32px,4vw,46px)]
+            font-normal leading-[1.15]
+            text-[#28190F]!
+          "
+        >
           Explore Our Collections
-        </h2>
+        </motion.h2>
 
-        <div className="mc-collection-grid">
+        {/* Six collection cards */}
+
+        <div
+          className="
+            grid grid-cols-2
+            items-start
+            gap-x-3 gap-y-6
+            sm:gap-x-4
+            md:grid-cols-3
+            md:gap-x-6 md:gap-y-7
+          "
+        >
           {collections.map((collection, index) => (
             <CollectionCard
-              key={collection.title}
+              key={collection.id}
               collection={collection}
               index={index}
             />
@@ -1383,16 +1123,15 @@ export default function CollectionsPage() {
         </div>
       </section>
 
-      {/* =================================================
+      {/* ====================================================
           ANARKALI FEATURE BANNER
 
-          Separate editorial photograph.
-          No upcoming or coming-soon labels.
-      ================================================= */}
+          Uses a dedicated editorial image.
+          Image and content have equal desktop heights.
+      ===================================================== */}
 
       <motion.section
         id="anarkali"
-        className="mc-feature"
         initial={
           reduceMotion
             ? false
@@ -1410,14 +1149,24 @@ export default function CollectionsPage() {
           amount: 0.12,
         }}
         transition={{
-          duration: reduceMotion
-            ? 0
-            : 0.6,
+          duration: reduceMotion ? 0 : 0.6,
         }}
+        className="
+          mx-auto max-w-[1260px]
+          scroll-mt-27.5
+          px-5 md:px-10
+        "
       >
-        <div className="mc-feature-grid">
-
-          {/* Dedicated feature image */}
+        <div
+          className="
+            grid items-stretch
+            overflow-hidden
+            border border-[#D8C9B7]
+            bg-[#E8DACB]
+            md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]
+          "
+        >
+          {/* Dedicated Anarkali editorial image */}
 
           <CollectionImage
             key={COLLECTION_IMAGES.anarkaliFeature}
@@ -1427,52 +1176,111 @@ export default function CollectionsPage() {
             feature
           />
 
-          {/* Feature content */}
+          {/* Editorial content */}
 
-          <div className="mc-feature-content">
-            <h2 className="mc-feature-title font-display">
+          <div
+            className="
+              flex min-w-0 flex-col
+              items-start justify-center
+              px-6 py-7
+              sm:px-8
+              lg:px-12 lg:py-9
+            "
+          >
+            <h2
+              className="
+                font-display
+                text-[clamp(32px,4vw,46px)]
+                font-normal leading-[1.1]
+                text-[#28190F]!
+              "
+            >
               The Anarkali Collection
             </h2>
 
-            <p className="mc-feature-description font-serif">
-              A new line. Made to be loved.
-            </p>
+            {/* Gold divider */}
 
-            <Link
-              to={ANARKALI_PATH}
+            <div
+              aria-hidden="true"
               className="
-                mc-button
-                mc-button-outline
-                mt-6
+                mt-5 h-px w-12
+                bg-[#BD9866]
+              "
+            />
+
+            <p
+              className="
+                mt-4 max-w-lg
+                font-serif text-lg italic
+                leading-relaxed
+                text-[#604531]!
+                sm:text-[23px]
               "
             >
-              <span>
-                Explore Anarkali Collection
-              </span>
+              Graceful silhouettes. Timeless elegance.
+            </p>
 
-              <ArrowUpRight
-                size={15}
-                strokeWidth={1.4}
-                aria-hidden="true"
-              />
-            </Link>
+            <div className="mt-6">
+              <CollectionButton
+                to={ANARKALI_PATH}
+                variant="outline"
+              >
+                Explore Anarkali Collection
+              </CollectionButton>
+            </div>
           </div>
         </div>
       </motion.section>
 
-      {/* =================================================
+      {/* ====================================================
           FINAL APPOINTMENT SECTION
-      ================================================= */}
+      ===================================================== */}
 
-      <section className="mc-appointment-section">
-        <h2 className="mc-appointment-title font-display">
-          Discover the collections in person.
-        </h2>
+      <section
+        className="
+          bg-[#F8F0E6]
+          px-5 pb-11 pt-10
+          text-center
+        "
+      >
+        <motion.div
+          initial={
+            reduceMotion
+              ? false
+              : {
+                  opacity: 0,
+                  y: 12,
+                }
+          }
+          whileInView={{
+            opacity: 1,
+            y: 0,
+          }}
+          viewport={{
+            once: true,
+            amount: 0.2,
+          }}
+          transition={{
+            duration: reduceMotion ? 0 : 0.6,
+          }}
+          className="mx-auto max-w-3xl"
+        >
+          <h2
+            className="
+              mb-5 font-display
+              text-[clamp(26px,3vw,36px)]
+              font-normal leading-tight
+              text-[#28190F]!
+            "
+          >
+            Discover the collections in person.
+          </h2>
 
-        <AppointmentLink />
+          <AppointmentLink />
+        </motion.div>
       </section>
 
-      {/* Global footer is rendered by App.tsx. */}
+      {/* Global Header and Footer are rendered by App.tsx. */}
     </main>
   );
 }

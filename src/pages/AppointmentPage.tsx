@@ -39,16 +39,21 @@ import "flag-icons/css/flag-icons.min.css";
 
 import {
   createAppointment,
+  getTodayDateString,
   useAppointments,
   type Appointment as StoredAppointment,
-} from "../admin/service/appointmentService";
+} from "../admin/services/appointmentService";
 
 import {
   useAvailability,
-  isDateBlocked,
-  isDayOfWeekOpen,
   getSlotsForDate,
-} from "../admin/service/availabilityService";
+  isConsultationSlotAvailable,
+} from "../admin/services/availabilityService";
+
+import {
+  notifyError,
+  notifySuccess,
+} from "../admin/services/adminAlerts";
 
 /* ==========================================================
    HERO IMAGE
@@ -153,7 +158,7 @@ const fieldClass = `
 
 const panelClass = `
   min-w-0 border border-[#D8C9B7]
-  bg-[#F9F4EB] p-4 sm:p-6
+  bg-[#FBF5EC] p-4 sm:p-6
 `;
 
 const editClass = `
@@ -170,12 +175,10 @@ const editClass = `
    DATE AND TIME HELPERS
 ========================================================== */
 
-function normalizeDate(date: Date) {
-  return new Date(
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate(),
-  );
+// Calendar dates represent Swiss showroom dates, not the visitor's timezone.
+function calendarDate(value: string) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day);
 }
 
 function dateKey(date: Date) {
@@ -686,7 +689,7 @@ function PremiumSelect({
               ease: [0.22, 1, 0.36, 1],
             }}
             className="
-              absolute inset-x-0 top-full z-50 mt-1.5
+              relative z-10 mt-1.5 w-full
               origin-top overflow-hidden
               border border-[#BD9866] bg-[#FBF7EE]
               shadow-[0_12px_30px_rgba(40,25,15,0.17)]
@@ -1158,7 +1161,9 @@ function InternationalPhoneField({
           "
         />
 
-        <AnimatePresence>
+      </div>
+
+      <AnimatePresence>
           {open && (
             <motion.div
               id={`${id}-country-dialog`}
@@ -1183,7 +1188,7 @@ function InternationalPhoneField({
                 ease: [0.22, 1, 0.36, 1],
               }}
               className="
-                absolute inset-x-0 top-full z-60 mt-2
+                relative z-10 mt-2 w-full
                 origin-top overflow-hidden
                 border border-[#BD9866] bg-[#FBF7EE]
                 shadow-[0_12px_30px_rgba(40,25,15,0.17)]
@@ -1334,8 +1339,7 @@ function InternationalPhoneField({
               )}
             </motion.div>
           )}
-        </AnimatePresence>
-      </div>
+      </AnimatePresence>
 
       {invalid && (
         <p
@@ -1428,7 +1432,24 @@ function AppointmentSummary({
 export default function AppointmentPage() {
   const reduceMotion = useReducedMotion();
 
-  const today = normalizeDate(new Date());
+  // Refresh elapsed slots even when no storage event occurs.
+  const [, setClock] = useState(() => Date.now());
+
+  useEffect(() => {
+    const refreshClock = () => setClock(Date.now());
+    const timer = window.setInterval(refreshClock, 30_000);
+    window.addEventListener("focus", refreshClock);
+    document.addEventListener("visibilitychange", refreshClock);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshClock);
+      document.removeEventListener("visibilitychange", refreshClock);
+    };
+  }, []);
+
+  const todayKey = getTodayDateString();
+  const today = calendarDate(todayKey);
 
   const [step, setStep] = useState<Step>(1);
 
@@ -1458,6 +1479,8 @@ export default function AppointmentPage() {
   const [submitting, setSubmitting] =
     useState(false);
 
+  const submissionLock = useRef(false);
+
   const [booked, setBooked] =
     useState<StoredAppointment | null>(null);
 
@@ -1476,53 +1499,45 @@ export default function AppointmentPage() {
     ? dateKey(selectedDate)
     : "";
 
-  const slots = useMemo(() => {
-    if (!selectedDateKey) return [];
-
-    return getSlotsForDate(
-      selectedDateKey,
-      appointments,
-      availability,
-    );
-  }, [
-    selectedDateKey,
-    appointments,
-    availability,
-  ]);
+  // Recompute every render so that the clock refresh, admin changes
+  // and new appointments immediately affect all displayed slots.
+  const slots = selectedDateKey
+    ? getSlotsForDate(selectedDateKey, appointments, availability)
+    : [];
 
   const validSlot = slots.some(
-    (slot) =>
-      slot.time === selectedTime &&
-      slot.isAvailable,
+    (slot) => slot.time === selectedTime && slot.isAvailable,
   );
 
   const dateAvailable = (date: Date) => {
     const key = dateKey(date);
-
-    return (
-      normalizeDate(date) >= today &&
-      !isDateBlocked(key, availability) &&
-      isDayOfWeekOpen(
-        date.getDay(),
-        availability,
-      ) &&
-      getSlotsForDate(
-        key,
-        appointments,
-        availability,
-      ).some((slot) => slot.isAvailable)
-    );
+    return key >= todayKey &&
+      getSlotsForDate(key, appointments, availability)
+        .some((slot) => slot.isAvailable);
   };
 
-  const canContinue = Boolean(
-    selectedDate &&
-      validSlot &&
-      dateAvailable(selectedDate),
-  );
+  const canContinue = Boolean(selectedDate && validSlot &&
+    selectedDateKey >= todayKey);
 
-  const currentMonth =
-    month.getFullYear() === today.getFullYear() &&
-    month.getMonth() === today.getMonth();
+  const slotChanged = !booked && Boolean(selectedTime) && !canContinue;
+  const visibleBookingError = bookingError ||
+    (slotChanged
+      ? "Your selected time is no longer available. Please choose another."
+      : null);
+
+  // If the page stays open across a month boundary, never show a past month.
+  const firstCurrentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+  const displayMonth = month < firstCurrentMonth ? firstCurrentMonth : month;
+  const currentMonth = displayMonth.getTime() === firstCurrentMonth.getTime();
+
+  function changeMonth(offset: number) {
+    const next = new Date(
+      displayMonth.getFullYear(),
+      displayMonth.getMonth() + offset,
+      1,
+    );
+    if (next >= firstCurrentMonth) setMonth(next);
+  }
 
   const fullName = [
     form.firstName.trim(),
@@ -1588,6 +1603,7 @@ export default function AppointmentPage() {
   }
 
   function chooseDate(date: Date) {
+    if (!dateAvailable(date)) return;
     setSelectedDate(date);
     setSelectedTime("");
     setBookingError(null);
@@ -1616,13 +1632,38 @@ export default function AppointmentPage() {
     }));
   }
 
+  function reportBookingError(message: string) {
+    setBookingError(message);
+    void notifyError(message);
+  }
+
+  function returnToAvailableTimes(message: string) {
+    goTo(2);
+    setSelectedTime("");
+    reportBookingError(message);
+  }
+
+  // Read the current service snapshots again at each forward transition.
+  // The createAppointment service also validates immediately before saving.
+  function checkSelectedSlot(): boolean {
+    if (!selectedDateKey || !selectedTime ||
+        !isConsultationSlotAvailable(selectedDateKey, selectedTime)) {
+      returnToAvailableTimes(
+        "Your selected date or time is no longer available. Please choose another.",
+      );
+      return false;
+    }
+
+    return true;
+  }
+
   function reviewDetails(
     event: FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault();
 
     if (!detailsValid) {
-      setBookingError(
+      reportBookingError(
         !internationalPhone
           ? "Please enter a valid international phone number before continuing."
           : "Please complete all required fields before continuing.",
@@ -1631,15 +1672,7 @@ export default function AppointmentPage() {
       return;
     }
 
-    if (!canContinue) {
-      goTo(2);
-
-      setBookingError(
-        "Your selected date or time is no longer available. Please choose another.",
-      );
-
-      return;
-    }
+    if (!checkSelectedSlot()) return;
 
     goTo(4);
   }
@@ -1650,6 +1683,7 @@ export default function AppointmentPage() {
 
   function submitAppointment() {
     if (
+      submissionLock.current ||
       submitting ||
       booked ||
       !selectedDate ||
@@ -1658,16 +1692,10 @@ export default function AppointmentPage() {
       return;
     }
 
-    if (!canContinue) {
-      goTo(2);
+    if (!checkSelectedSlot()) return;
 
-      setBookingError(
-        "Your selected date or time is no longer available. Please choose another.",
-      );
-
-      return;
-    }
-
+    submissionLock.current = true;
+    let saved = false;
     setSubmitting(true);
     setBookingError(null);
 
@@ -1701,27 +1729,36 @@ export default function AppointmentPage() {
       });
 
       if (!result.success || !result.appointment) {
-        setBookingError(
-          result.error ||
-            "Unable to save your appointment. Please try again.",
-        );
+        const message = result.error ||
+          "Unable to save your appointment. Please try again.";
 
+        if (!isConsultationSlotAvailable(selectedDateKey, selectedTime)) {
+          returnToAvailableTimes(message);
+        } else {
+          reportBookingError(message);
+        }
         return;
       }
 
+      saved = true;
       setBooked(result.appointment);
+      void notifySuccess(
+        "Appointment requested",
+        "Your request is pending confirmation. Reference: " +
+          result.appointment.id,
+      );
 
       window.scrollTo({
         top: 0,
         behavior: "auto",
       });
-    } catch (error) {
-      console.error("Booking error:", error);
-
-      setBookingError(
+    } catch {
+      reportBookingError(
         "Unable to save your appointment. Please try again.",
       );
     } finally {
+      // Retain the lock after success until a new booking is started.
+      if (!saved) submissionLock.current = false;
       setSubmitting(false);
     }
   }
@@ -1750,7 +1787,7 @@ export default function AppointmentPage() {
 
   return (
     <main
-      className="bg-[#F5EFE3] text-[#28190F]"
+      className="bg-[#F8F0E6] text-[#28190F]"
       lang="en"
     >
       {/* ====================================================
@@ -1891,7 +1928,7 @@ export default function AppointmentPage() {
                 className="
                   flex h-full min-w-0 flex-col
                   overflow-hidden border border-[#D8C9B7]
-                  bg-[#F5EFE3]
+                  bg-[#FBF5EC]
                 "
               >
                 <img
@@ -2055,7 +2092,7 @@ export default function AppointmentPage() {
                 className={`${panelClass} mx-auto max-w-160 text-center`}
               >
                 <p className="font-serif text-lg leading-relaxed">
-                  Thank you, {fullName}. Your request
+                  Thank you, {booked.customer}. Your request
                   has been received. Our team will
                   contact you to confirm your appointment.
                 </p>
@@ -2073,7 +2110,7 @@ export default function AppointmentPage() {
                     <dt>Service</dt>
 
                     <dd className="text-right">
-                      {service.title}
+                      {booked.service}
                     </dd>
                   </div>
 
@@ -2081,9 +2118,8 @@ export default function AppointmentPage() {
                     <dt>Date &amp; time</dt>
 
                     <dd className="text-right">
-                      {selectedDate &&
-                        formatDate(selectedDate)}{" "}
-                      · {formatTime(selectedTime)}
+                      {formatDate(calendarDate(booked.date))}{" "}
+                      · {formatTime(booked.time)}
                     </dd>
                   </div>
 
@@ -2100,7 +2136,9 @@ export default function AppointmentPage() {
                   type="button"
                   className={`${editClass} mt-5`}
                   onClick={() => {
+                    submissionLock.current = false;
                     setBooked(null);
+                    setMonth(firstCurrentMonth);
                     setSelectedDate(null);
                     setSelectedTime("");
                     setForm(initialForm);
@@ -2140,16 +2178,7 @@ export default function AppointmentPage() {
                         type="button"
                         aria-label="Previous month"
                         disabled={currentMonth}
-                        onClick={() =>
-                          setMonth(
-                            (current) =>
-                              new Date(
-                                current.getFullYear(),
-                                current.getMonth() - 1,
-                                1,
-                              ),
-                          )
-                        }
+                        onClick={() => changeMonth(-1)}
                         className="
                           flex h-10 w-10 shrink-0
                           items-center justify-center
@@ -2169,7 +2198,7 @@ export default function AppointmentPage() {
                         aria-live="polite"
                         className="font-display text-2xl text-[#28190F]! sm:text-[28px]"
                       >
-                        {month.toLocaleDateString(
+                        {displayMonth.toLocaleDateString(
                           "en-GB",
                           {
                             month: "long",
@@ -2181,16 +2210,7 @@ export default function AppointmentPage() {
                       <button
                         type="button"
                         aria-label="Next month"
-                        onClick={() =>
-                          setMonth(
-                            (current) =>
-                              new Date(
-                                current.getFullYear(),
-                                current.getMonth() + 1,
-                                1,
-                              ),
-                          )
-                        }
+                        onClick={() => changeMonth(1)}
                         className="flex h-10 w-10 shrink-0 items-center justify-center text-[#28190F]! hover:bg-[#E9DCCB]"
                       >
                         <ChevronRight
@@ -2214,7 +2234,7 @@ export default function AppointmentPage() {
 
                       {/* Calendar dates */}
 
-                      {calendarDays(month).map(
+                      {calendarDays(displayMonth).map(
                         (date, index) => {
                           if (!date) {
                             return (
@@ -2247,7 +2267,7 @@ export default function AppointmentPage() {
                                 aria-pressed={selected}
                                 aria-current={
                                   dateKey(date) ===
-                                  dateKey(today)
+                                  todayKey
                                     ? "date"
                                     : undefined
                                 }
@@ -2289,6 +2309,10 @@ export default function AppointmentPage() {
                         {selectedDate
                           ? formatDate(selectedDate)
                           : "Select a date to see available times."}
+                      </p>
+
+                      <p className="mt-1 font-serif text-sm text-[#6D5A49]!">
+                        All times are in Switzerland (Europe/Zurich).
                       </p>
 
                       {selectedDate && (
@@ -2353,18 +2377,20 @@ export default function AppointmentPage() {
                         </p>
                       )}
 
-                      {bookingError && (
+                      {visibleBookingError && (
                         <p
                           role="alert"
                           className="font-serif text-sm text-[#8B382B]!"
                         >
-                          {bookingError}
+                          {visibleBookingError}
                         </p>
                       )}
 
                       <RibbonButton
                         disabled={!canContinue}
-                        onClick={() => goTo(3)}
+                        onClick={() => {
+                          if (checkSelectedSlot()) goTo(3);
+                        }}
                       >
                         Continue
                       </RibbonButton>
@@ -2524,7 +2550,7 @@ export default function AppointmentPage() {
                               <input
                                 className={fieldClass}
                                 type="date"
-                                min={dateKey(today)}
+                                min={todayKey}
                                 value={form.weddingDate}
                                 onChange={(event) =>
                                   updateField(
@@ -2569,12 +2595,12 @@ export default function AppointmentPage() {
                       </div>
                     </div>
 
-                    {bookingError && (
+                    {visibleBookingError && (
                       <p
                         role="alert"
                         className="mt-4 font-serif text-sm text-[#8B382B]!"
                       >
-                        {bookingError}
+                        {visibleBookingError}
                       </p>
                     )}
 
@@ -2676,12 +2702,12 @@ export default function AppointmentPage() {
                         "The appointment fee is CHF 80; no online payment is collected here."}
                     </p>
 
-                    {bookingError && (
+                    {visibleBookingError && (
                       <p
                         role="alert"
                         className="mt-3 font-serif text-sm text-[#8B382B]!"
                       >
-                        {bookingError}
+                        {visibleBookingError}
                       </p>
                     )}
 

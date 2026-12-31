@@ -10,6 +10,7 @@ import {
   ArrowUpRight,
   ChevronDown,
   Check,
+  ImageOff,
 } from "lucide-react";
 
 import {
@@ -26,88 +27,86 @@ import {
 
 import {
   usePublishedProducts,
-  getProductSlug,
+  useActiveProductCategories,
+  getProductDetailPath,
+  getProductImages,
+  type Product,
 } from "../admin/services/productService";
+
+import {
+  normalizeCategory,
+  type AdminCategory,
+} from "../admin/services/categoryService";
 
 /* ==========================================================
    TYPES
 ========================================================== */
 
-type Category = "all" | "groom" | "occasion";
-
 type SortOption = "newest" | "oldest" | "featured";
 
-type SherwaniItem = {
-  id: string | number;
-  slug: string;
-  category: Exclude<Category, "all">;
-  image: string;
-  name: string;
+type LegacyCategory = "groom" | "occasion";
+
+type HeroContent = {
+  title: string;
   description: string;
-  featured: boolean;
+  image: string;
+};
+
+type CategoryTab = {
+  key: string;
+  label: string;
+  path: string;
 };
 
 /* ==========================================================
-   CATEGORY CONFIGURATION
+   ROUTES
 ========================================================== */
 
-const categories: {
-  key: Category;
-  label: string;
-  path: string;
-}[] = [
-  {
-    key: "all",
-    label: "All Sherwanis",
-    path: "/en/sherwanis",
-  },
-  {
-    key: "groom",
-    label: "Groom Sherwanis",
-    path: "/en/sherwanis/groom",
-  },
-  {
-    key: "occasion",
-    label: "Occasion Sherwanis",
-    path: "/en/sherwanis/occasion",
-  },
-];
+const SHERWANIS_PATH = "/en/sherwanis";
+
+const APPOINTMENT_PATH = "/en/appointment";
 
 /* ==========================================================
    HERO CONTENT
-
-   Each category uses its own PNG background image.
 ========================================================== */
 
-const heroContent: Record<
-  Category,
-  {
-    title: string;
-    description: string;
-    image: string;
-  }
-> = {
+const heroContent = {
   all: {
     title: "Sherwanis",
+
     description:
       "A considered selection of refined Indian sherwanis, chosen for their craftsmanship, character and timeless elegance.",
+
     image: "/images/sherwanis-hero.png",
   },
 
   groom: {
     title: "Groom Sherwanis",
+
     description:
       "Distinguished silhouettes and exquisite craftsmanship, thoughtfully selected for your most meaningful day.",
+
     image: "/images/sherwanis-hero.png",
   },
 
   occasion: {
     title: "Occasion Sherwanis",
+
     description:
       "Discover refined occasionwear that brings together contemporary sophistication and timeless Indian tradition.",
+
     image: "/images/sherwanis-hero.png",
   },
-};
+} satisfies Record<string, HeroContent>;
+
+/* ==========================================================
+   EDITORIAL IMAGE
+
+   Separate from product images.
+========================================================== */
+
+const EDITORIAL_IMAGE =
+  "/images/sherwani-collection.png";
 
 /* ==========================================================
    SORT OPTIONS
@@ -132,8 +131,147 @@ const sortOptions: {
 ];
 
 /* ==========================================================
+   SHARED STYLES
+========================================================== */
+
+const focusClass = `
+  focus-visible:outline-2
+  focus-visible:outline-offset-4
+  focus-visible:outline-[#BD9866]
+`;
+
+/* ==========================================================
+   CATEGORY HELPERS
+========================================================== */
+
+function getLegacyCategoryKey(
+  categoryName: string,
+): LegacyCategory | null {
+  const name = normalizeCategory(categoryName);
+
+  if (
+    name === "groom sherwanis" ||
+    name === "groom sherwani"
+  ) {
+    return "groom";
+  }
+
+  if (
+    name === "occasion sherwanis" ||
+    name === "occasion sherwani" ||
+    name === "guest sherwanis" ||
+    name === "guest sherwani"
+  ) {
+    return "occasion";
+  }
+
+  return null;
+}
+
+/* ==========================================================
+   RESOLVE ACTIVE CATEGORY
+========================================================== */
+
+function resolveActiveCategory(
+  categories: AdminCategory[],
+  identifier: string,
+): AdminCategory | undefined {
+  const value = identifier.trim();
+
+  if (!value || value.toLowerCase() === "all") {
+    return undefined;
+  }
+
+  const normalized = normalizeCategory(value);
+
+  // Match the unique category ID.
+
+  const idMatch = categories.find(
+    (category) =>
+      category.id.toLowerCase() === value.toLowerCase(),
+  );
+
+  if (idMatch) {
+    return idMatch;
+  }
+
+  // Match the exact category name from admin.
+
+  const nameMatch = categories.find(
+    (category) =>
+      normalizeCategory(category.name) === normalized,
+  );
+
+  if (nameMatch) {
+    return nameMatch;
+  }
+
+  // Support existing Groom Sherwani routes.
+
+  if (normalized === "groom") {
+    return categories.find(
+      (category) =>
+        getLegacyCategoryKey(category.name) === "groom",
+    );
+  }
+
+  // Support existing Occasion Sherwani routes.
+
+  if (
+    normalized === "occasion" ||
+    normalized === "guest"
+  ) {
+    return categories.find(
+      (category) =>
+        getLegacyCategoryKey(category.name) === "occasion",
+    );
+  }
+
+  return undefined;
+}
+
+/* ==========================================================
+   CATEGORY URL GENERATION
+========================================================== */
+
+function getCategoryPath(
+  category: AdminCategory,
+): string {
+  const legacyKey = getLegacyCategoryKey(category.name);
+
+  if (legacyKey === "groom") {
+    return `${SHERWANIS_PATH}/groom`;
+  }
+
+  if (legacyKey === "occasion") {
+    return `${SHERWANIS_PATH}/occasion`;
+  }
+
+  /*
+   * Newly created admin categories use their ID.
+   *
+   * No additional route is required in App.tsx.
+   */
+
+  return `${SHERWANIS_PATH}?category=${encodeURIComponent(
+    category.id,
+  )}`;
+}
+
+/* ==========================================================
+   PRODUCT CREATION DATE
+========================================================== */
+
+function getCreationTime(product: Product): number {
+  const timestamp = Date.parse(product.createdAt || "");
+
+  return Number.isFinite(timestamp) ? timestamp : 0;
+}
+
+/* ==========================================================
    APPOINTMENT BUTTON
-   SILK RIBBON REVEAL ANIMATION
+
+   Silk ribbon reveal animation
 ========================================================== */
 
 type AppointmentButtonProps = {
@@ -145,20 +283,21 @@ function AppointmentButton({
 }: AppointmentButtonProps) {
   return (
     <Link
-      to="/en/appointment"
+      to={APPOINTMENT_PATH}
       className={`
         group relative isolate inline-flex min-h-12
         items-center justify-center gap-4 overflow-hidden
-        border px-6 py-3.5 text-[11px] font-medium
-        uppercase tracking-[0.15em]
+        border px-6 py-3.5
+        text-[11px] font-medium uppercase
+        tracking-[0.15em]
         transition-colors duration-500
-        focus-visible:outline-2
-        focus-visible:outline-offset-4
+
+        ${focusClass}
 
         ${
           light
-            ? "border-[#F5EFE3] bg-[#F5EFE3] text-[#28190F]!"
-            : "border-[#49301F] bg-[#49301F] text-[#F5EFE3]!"
+            ? "border-[#FCF7F0] bg-[#FCF7F0] text-[#28190F]!"
+            : "border-[#49301F] bg-[#49301F] text-[#FCF7F0]!"
         }
 
         hover:text-[#28190F]!
@@ -171,7 +310,8 @@ function AppointmentButton({
         aria-hidden="true"
         className="
           pointer-events-none absolute inset-0 -z-10
-          origin-left scale-x-0 bg-[#D6B88E]
+          origin-left scale-x-0
+          bg-[#D6B88E]
           transition-transform duration-500 ease-out
           group-hover:scale-x-100
           group-focus-visible:scale-x-100
@@ -184,12 +324,13 @@ function AppointmentButton({
       <span
         aria-hidden="true"
         className="
-          pointer-events-none absolute inset-y-0
-          left-0 -z-10 w-1/3
-          translate-x-[-200%] skew-x-[-20deg]
+          pointer-events-none absolute inset-y-0 left-0
+          -z-10 w-1/3 translate-x-[-200%]
+          skew-x-[-20deg]
           bg-white/25
           transition-transform duration-700
           group-hover:translate-x-[400%]
+          group-focus-visible:translate-x-[400%]
           motion-reduce:hidden
         "
       />
@@ -211,7 +352,9 @@ function AppointmentButton({
 }
 
 /* ==========================================================
-   CUSTOM LUXURY SORT DROPDOWN
+   CUSTOM SORT DROPDOWN
+
+   Opens downwards.
 ========================================================== */
 
 type SortDropdownProps = {
@@ -226,48 +369,35 @@ function SortDropdown({
   const [open, setOpen] = useState(false);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
+
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   const menuId = useId();
+
   const reduceMotion = useReducedMotion();
 
-  const selectedOption = sortOptions.find(
-    (option) => option.value === value,
-  );
+  const selectedLabel =
+    sortOptions.find(
+      (option) => option.value === value,
+    )?.label || "New Arrivals";
 
   /* Close dropdown when clicking outside */
 
   useEffect(() => {
     if (!open) return;
 
-    const handleOutsideClick = (
-      event: PointerEvent,
-    ) => {
+    function handleOutsideClick(event: PointerEvent) {
       if (
         event.target instanceof Node &&
         !dropdownRef.current?.contains(event.target)
       ) {
         setOpen(false);
       }
-    };
-
-    const handleEscape = (
-      event: KeyboardEvent,
-    ) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
+    }
 
     document.addEventListener(
       "pointerdown",
       handleOutsideClick,
-    );
-
-    document.addEventListener(
-      "keydown",
-      handleEscape,
     );
 
     return () => {
@@ -275,23 +405,26 @@ function SortDropdown({
         "pointerdown",
         handleOutsideClick,
       );
-
-      document.removeEventListener(
-        "keydown",
-        handleEscape,
-      );
     };
   }, [open]);
 
   return (
     <div
       ref={dropdownRef}
-      className="relative z-30 w-full sm:w-51.25"
+      className="relative z-30 w-full shrink-0 sm:w-51.25"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          event.preventDefault();
+
+          setOpen(false);
+
+          triggerRef.current?.focus();
+        }
+      }}
       onBlur={(event) => {
         if (
-          !event.currentTarget.contains(
-            event.relatedTarget as Node | null,
-          )
+          event.relatedTarget instanceof Node &&
+          !event.currentTarget.contains(event.relatedTarget)
         ) {
           setOpen(false);
         }
@@ -302,19 +435,21 @@ function SortDropdown({
       <button
         ref={triggerRef}
         type="button"
-        aria-label={`Sort by: ${selectedOption?.label}`}
+        aria-label={`Sort by: ${selectedLabel}`}
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        onClick={() => setOpen((previous) => !previous)}
+        onClick={() => {
+          setOpen((previous) => !previous);
+        }}
         className={`
-          flex min-h-11 w-full
-          items-center justify-between gap-4
-          border bg-[#F9F4EB]
+          flex min-h-11 w-full items-center
+          justify-between gap-4
+          border bg-[#FCF7F0]
           px-4 py-3 text-left text-sm
           text-[#28190F]!
           transition-colors duration-300
-          focus-visible:outline-2
-          focus-visible:outline-offset-2
+
+          ${focusClass}
 
           ${
             open
@@ -323,26 +458,28 @@ function SortDropdown({
           }
         `}
       >
-        {selectedOption?.label}
+        {selectedLabel}
 
         <ChevronDown
           size={16}
           strokeWidth={1.5}
           aria-hidden="true"
           className={`
-            text-[#87623E]
+            shrink-0 text-[#87623E]
             transition-transform duration-300
             ${open ? "rotate-180" : ""}
           `}
         />
       </button>
 
-      {/* Dropdown opens downward */}
+      {/* Dropdown menu */}
 
       <AnimatePresence>
         {open && (
           <motion.div
             id={menuId}
+            role="group"
+            aria-label="Sort sherwanis"
             initial={
               reduceMotion
                 ? false
@@ -368,13 +505,12 @@ function SortDropdown({
               absolute left-0 top-full z-50
               mt-2 w-full origin-top
               border border-[#BD9866]/60
-              bg-[#F9F4EB] p-1.5
+              bg-[#FCF7F0] p-1.5
               shadow-[0_12px_30px_rgba(40,25,15,0.13)]
             "
           >
             {sortOptions.map((option) => {
-              const selected =
-                option.value === value;
+              const selected = option.value === value;
 
               return (
                 <button
@@ -383,7 +519,9 @@ function SortDropdown({
                   aria-pressed={selected}
                   onClick={() => {
                     onChange(option.value);
+
                     setOpen(false);
+
                     triggerRef.current?.focus();
                   }}
                   className={`
@@ -392,12 +530,13 @@ function SortDropdown({
                     border-l-2 px-3 py-3
                     text-left text-sm text-[#28190F]!
                     transition-colors duration-300
-                    focus-visible:outline-1
+
+                    ${focusClass}
 
                     ${
                       selected
-                        ? "border-[#BD9866] bg-[#EDE0CE]"
-                        : "border-transparent hover:border-[#BD9866] hover:bg-[#EDE0CE]"
+                        ? "border-[#BD9866] bg-[#E8DACB]"
+                        : "border-transparent hover:border-[#BD9866] hover:bg-[#E8DACB]"
                     }
                   `}
                 >
@@ -422,24 +561,97 @@ function SortDropdown({
 }
 
 /* ==========================================================
+   PRODUCT IMAGE
+
+   Displays only actual admin-managed product images.
+========================================================== */
+
+type ProductImageProps = {
+  src?: string;
+  alt: string;
+  eager?: boolean;
+};
+
+function ProductImage({
+  src,
+  alt,
+  eager = false,
+}: ProductImageProps) {
+  const [failedSource, setFailedSource] =
+    useState<string | null>(null);
+
+  const unavailable = !src || failedSource === src;
+
+  return (
+    <div
+      className="
+        relative aspect-4/5
+        overflow-hidden bg-[#E8DACB]
+      "
+    >
+      {unavailable ? (
+        <div
+          role="img"
+          aria-label={`${alt} — image unavailable`}
+          className="
+            absolute inset-0
+            flex flex-col items-center justify-center
+            gap-3 px-4 text-center
+            text-[#87623E]!
+          "
+        >
+          <ImageOff
+            size={32}
+            strokeWidth={1.2}
+            aria-hidden="true"
+          />
+
+          <span className="font-serif text-sm">
+            Image unavailable
+          </span>
+        </div>
+      ) : (
+        <img
+          src={src}
+          alt={alt}
+          loading={eager ? "eager" : "lazy"}
+          decoding="async"
+          onError={() => {
+            setFailedSource(src);
+          }}
+          className="
+            absolute inset-0 h-full w-full
+            object-cover object-center
+            transition-transform duration-700 ease-out
+            motion-safe:group-hover:scale-[1.06]
+            motion-safe:group-focus-visible:scale-[1.06]
+          "
+        />
+      )}
+    </div>
+  );
+}
+
+/* ==========================================================
    SHERWANI PRODUCT CARD
 ========================================================== */
 
 type SherwaniCardProps = {
-  item: SherwaniItem;
+  product: Product;
   index: number;
 };
 
 function SherwaniCard({
-  item,
+  product,
   index,
 }: SherwaniCardProps) {
   const reduceMotion = useReducedMotion();
 
-  const categoryLabel =
-    item.category === "groom"
-      ? "Groom Sherwani"
-      : "Occasion Sherwani";
+  const productImages = getProductImages(product);
+
+  const image = productImages[0];
+
+  const detailPath = getProductDetailPath(product);
 
   return (
     <motion.article
@@ -461,6 +673,7 @@ function SherwaniCard({
       }}
       transition={{
         duration: reduceMotion ? 0 : 0.55,
+
         delay: reduceMotion
           ? 0
           : Math.min(index * 0.06, 0.24),
@@ -468,39 +681,24 @@ function SherwaniCard({
       className="
         h-full min-w-0
         border border-[#D8C9B7]
-        bg-[#F9F4EB]
+        bg-[#FCF7F0]
         transition-shadow duration-500
         hover:shadow-[0_12px_30px_rgba(40,25,15,0.08)]
       "
     >
       <Link
-        to={`/en/sherwanis/${encodeURIComponent(item.slug)}`}
-        className="
-          group flex h-full flex-col
-          focus-visible:outline-2
-          focus-visible:outline-offset-4
-        "
+        to={detailPath}
+        aria-label={`View ${product.name}`}
+        className={`group flex h-full flex-col ${focusClass}`}
       >
         {/* Product image */}
 
-        <div
-          className="
-            relative aspect-4/5
-            overflow-hidden bg-[#EDE0CE]
-          "
-        >
-          <img
-            src={item.image}
-            alt={item.name}
-            loading={index < 4 ? "eager" : "lazy"}
-            decoding="async"
-            className="
-              h-full w-full
-              object-cover object-center
-              transition-transform duration-700 ease-out
-              motion-safe:group-hover:scale-[1.06]
-              motion-safe:group-focus-visible:scale-[1.06]
-            "
+        <div className="relative">
+          <ProductImage
+            key={image || "unavailable"}
+            src={image}
+            alt={product.name}
+            eager={index < 4}
           />
 
           {/* Soft image overlay */}
@@ -516,13 +714,14 @@ function SherwaniCard({
 
           {/* Featured product label */}
 
-          {item.featured && (
+          {product.featured && (
             <span
               className="
                 absolute left-3 top-3
-                bg-[#F5EFE3] px-3 py-1.5
+                bg-[#FCF7F0] px-3 py-1.5
                 text-[10px] uppercase
-                tracking-[0.12em] text-[#49301F]!
+                tracking-[0.12em]
+                text-[#49301F]!
               "
             >
               Featured
@@ -537,8 +736,9 @@ function SherwaniCard({
               absolute bottom-4 right-4
               flex h-10 w-10 items-center
               justify-center rounded-full
-              border border-[#F5EFE3]/80
-              bg-[#28190F]/35 text-[#F5EFE3]!
+              border border-[#FCF7F0]/80
+              bg-[#28190F]/35
+              text-[#FCF7F0]!
               backdrop-blur-sm
               transition-all duration-500
               group-hover:border-[#D6B88E]
@@ -556,6 +756,8 @@ function SherwaniCard({
         {/* Product information */}
 
         <div className="flex flex-1 flex-col p-4 sm:p-5">
+          {/* Actual registered category */}
+
           <p
             className="
               text-[10px] font-medium uppercase
@@ -563,59 +765,87 @@ function SherwaniCard({
               text-[#87623E]!
             "
           >
-            {categoryLabel}
+            {product.category || "Sherwanis"}
           </p>
+
+          {/* Product name */}
 
           <h2
             className="
               mt-2 font-display text-[25px]
-              leading-tight text-[#28190F]!
+              leading-tight wrap-break-word
+              text-[#28190F]!
               transition-colors duration-300
               group-hover:text-[#87623E]!
             "
           >
-            {item.name}
+            {product.name}
           </h2>
 
-          <p
-            className="
-              mt-3 line-clamp-3
-              font-display text-[15px]
-              leading-[1.7] text-[#604531]!
-            "
-          >
-            {item.description}
-          </p>
+          {/* Product description */}
 
-          {/* View details aligned at the bottom */}
+          {product.description?.trim() && (
+            <p
+              className="
+                mt-3 line-clamp-3
+                font-display text-[15px]
+                leading-[1.7]
+                text-[#604531]!
+              "
+            >
+              {product.description}
+            </p>
+          )}
+
+          {/* Product colour and View Details */}
 
           <div className="mt-auto pt-5">
             <div
               className="
-                flex items-center justify-end
+                flex flex-wrap items-center
+                justify-between gap-3
                 border-t border-[#D8C9B7]
                 pt-4
               "
             >
+              {/* Admin-managed product colour */}
+
+              {product.color?.trim() && (
+                <span
+                  className="
+                    text-[10px] uppercase
+                    tracking-widest
+                    text-[#604531]!
+                  "
+                >
+                  {product.color}
+                </span>
+              )}
+
               <span
                 className="
-                  inline-flex items-center gap-2
+                  ml-auto inline-flex items-center gap-2
                   text-[10px] font-medium uppercase
-                  tracking-[0.12em] text-[#49301F]!
+                  tracking-[0.12em]
+                  text-[#49301F]!
                 "
               >
                 <span className="relative">
                   View Details
 
+                  {/* Animated gold underline */}
+
                   <span
                     aria-hidden="true"
                     className="
                       absolute -bottom-1 left-0
-                      h-px w-full origin-left
-                      scale-x-0 bg-[#BD9866]
+                      h-px w-full
+                      origin-left scale-x-0
+                      bg-[#BD9866]
                       transition-transform duration-300
                       group-hover:scale-x-100
                       group-focus-visible:scale-x-100
+                      motion-reduce:transition-none
                     "
                   />
                 </span>
@@ -654,109 +884,200 @@ export default function SherwanisPage() {
   const reduceMotion = useReducedMotion();
 
   /* ========================================================
-     CATEGORY ROUTING
-  ======================================================== */
-
-  const pathCategory = pathname
-    .split("/")
-    .filter(Boolean)
-    .pop();
-
-  const queryCategory =
-    searchParams.get("category");
-
-  const activeCategory: Category =
-    pathCategory === "groom" ||
-    pathCategory === "occasion"
-      ? pathCategory
-      : queryCategory === "groom" ||
-          queryCategory === "occasion"
-        ? queryCategory
-        : "all";
-
-  const hero = heroContent[activeCategory];
-
-  /* ========================================================
-     ADMIN PRODUCT INTEGRATION
+     LIVE ADMIN PRODUCT INTEGRATION
   ======================================================== */
 
   const publishedProducts =
     usePublishedProducts("sherwanis");
 
-  const sherwanis = useMemo<SherwaniItem[]>(() => {
-    return publishedProducts.map((product) => {
-      const slug = getProductSlug(product);
+  /* ========================================================
+     LIVE ADMIN CATEGORY INTEGRATION
+  ======================================================== */
 
-      const category = (
-        product.category || ""
-      ).toLowerCase();
-
-      const isOccasion =
-        category.includes("occasion") ||
-        category.includes("guest") ||
-        category.includes("party");
-
-      return {
-        id: product.id,
-
-        slug,
-
-        category: isOccasion
-          ? "occasion"
-          : "groom",
-
-        image:
-          product.image || "/images/sherwani-1.png",
-
-        name: product.name,
-
-        description:
-          product.description ||
-          "Discover this beautifully crafted sherwani at our showroom.",
-
-        featured: Boolean(product.featured),
-      };
-    });
-  }, [publishedProducts]);
+  const registeredCategories =
+    useActiveProductCategories("sherwanis");
 
   /* ========================================================
-     FILTERING AND SORTING
+     CATEGORY DISPLAY ORDER
+
+     Uses the display order specified in admin.
+  ======================================================== */
+
+  const activeCategories = useMemo(() => {
+    return [...registeredCategories].sort(
+      (a, b) =>
+        a.order - b.order ||
+        a.name.localeCompare(b.name),
+    );
+  }, [registeredCategories]);
+
+  /* ========================================================
+     CATEGORY ROUTING
+
+     Existing URLs:
+
+     /en/sherwanis
+     /en/sherwanis/groom
+     /en/sherwanis/occasion
+
+     Dynamic categories:
+
+     /en/sherwanis?category=category-id
+  ======================================================== */
+
+  const pathParts = pathname.split("/").filter(Boolean);
+
+  const pathIdentifier = pathParts[2] || "";
+
+  const queryIdentifier =
+    searchParams.get("category") || "";
+
+  const requestedCategory =
+    pathIdentifier || queryIdentifier || "all";
+
+  const isAllCategories =
+    requestedCategory.trim().toLowerCase() === "all";
+
+  const activeCategory = resolveActiveCategory(
+    activeCategories,
+    requestedCategory,
+  );
+
+  const categoryUnavailable =
+    !isAllCategories && !activeCategory;
+
+  const selectedCategoryKey =
+    isAllCategories
+      ? "all"
+      : activeCategory?.id || "unavailable";
+
+  /* ========================================================
+     GENERATE DYNAMIC CATEGORY TABS
+  ======================================================== */
+
+  const categories = useMemo<CategoryTab[]>(() => {
+    return [
+      {
+        key: "all",
+        label: "All Sherwanis",
+        path: SHERWANIS_PATH,
+      },
+
+      ...activeCategories.map((category) => ({
+        key: category.id,
+
+        label: category.name,
+
+        path: getCategoryPath(category),
+      })),
+    ];
+  }, [activeCategories]);
+
+  /* ========================================================
+     ACTIVE HERO CONTENT
+  ======================================================== */
+
+  const hero = useMemo<HeroContent>(() => {
+    if (!activeCategory) {
+      return heroContent.all;
+    }
+
+    const legacyKey = getLegacyCategoryKey(
+      activeCategory.name,
+    );
+
+    if (legacyKey) {
+      return {
+        ...heroContent[legacyKey],
+
+        title: activeCategory.name,
+      };
+    }
+
+    return {
+      title: activeCategory.name,
+
+      description:
+        "Discover distinguished silhouettes, refined detailing and timeless craftsmanship, thoughtfully selected for your most memorable occasions.",
+
+      image: heroContent.all.image,
+    };
+  }, [activeCategory]);
+
+  /* ========================================================
+     FILTER AND SORT LIVE PRODUCTS
+
+     Uses the exact category registered in admin.
+
+     No hardcoded products or automatic category
+     classification based on product names.
   ======================================================== */
 
   const filteredSherwanis = useMemo(() => {
-    const items =
-      activeCategory === "all"
-        ? [...sherwanis]
-        : sherwanis.filter(
-            (item) =>
-              item.category === activeCategory,
-          );
+    if (categoryUnavailable) {
+      return [];
+    }
+
+    const items = isAllCategories
+      ? [...publishedProducts]
+      : publishedProducts.filter(
+          (product) =>
+            normalizeCategory(product.category || "") ===
+            normalizeCategory(activeCategory?.name || ""),
+        );
+
+    // Oldest products first.
 
     if (sort === "oldest") {
-      return items.reverse();
+      return items.sort(
+        (a, b) =>
+          getCreationTime(a) -
+          getCreationTime(b),
+      );
     }
+
+    // Featured products first.
 
     if (sort === "featured") {
       return items.sort(
         (a, b) =>
-          Number(b.featured) -
-          Number(a.featured),
+          Number(Boolean(b.featured)) -
+            Number(Boolean(a.featured)) ||
+          getCreationTime(b) -
+            getCreationTime(a),
       );
     }
 
-    return items;
-  }, [sherwanis, activeCategory, sort]);
+    // Newest products first.
+
+    return items.sort(
+      (a, b) =>
+        getCreationTime(b) -
+        getCreationTime(a),
+    );
+  }, [
+    publishedProducts,
+    activeCategory,
+    isAllCategories,
+    categoryUnavailable,
+    sort,
+  ]);
+
+  /* ========================================================
+     RENDER PAGE
+  ======================================================== */
 
   return (
     <main
+      lang="en"
       className="
         mc-theme min-h-screen
-        bg-[#F5EFE3] text-[#28190F]
+        bg-[#F8F0E6]!
+        text-[#28190F]!
       "
     >
       {/* ====================================================
           HERO SECTION
-          CATEGORY SPECIFIC PNG BACKGROUND
       ===================================================== */}
 
       <section
@@ -768,9 +1089,9 @@ export default function SherwanisPage() {
           lg:min-h-85
         "
       >
-        {/* Hero background image */}
+        {/* Hero PNG image with fade animation */}
 
-        <AnimatePresence initial={false}>
+        <AnimatePresence>
           <motion.img
             key={hero.image}
             src={hero.image}
@@ -791,7 +1112,7 @@ export default function SherwanisPage() {
               opacity: 0,
             }}
             transition={{
-              duration: reduceMotion ? 0 : 0.6,
+              duration: reduceMotion ? 0 : 0.8,
               ease: "easeInOut",
             }}
             onError={(event) => {
@@ -807,7 +1128,7 @@ export default function SherwanisPage() {
           />
         </AnimatePresence>
 
-        {/* Premium chocolate brown gradient */}
+        {/* Chocolate brown gradient */}
 
         <div
           aria-hidden="true"
@@ -816,15 +1137,8 @@ export default function SherwanisPage() {
             absolute inset-0 z-10
           "
           style={{
-            background: `
-              linear-gradient(
-                90deg,
-                rgba(40, 25, 15, 0.85) 0%,
-                rgba(40, 25, 15, 0.65) 25%,
-                rgba(40, 25, 15, 0.30) 55%,
-                rgba(40, 25, 15, 0.08) 100%
-              )
-            `,
+            background:
+              "linear-gradient(90deg, rgba(40,25,15,0.85) 0%, rgba(40,25,15,0.65) 25%, rgba(40,25,15,0.30) 55%, rgba(40,25,15,0.08) 100%)",
           }}
         />
 
@@ -834,12 +1148,11 @@ export default function SherwanisPage() {
           className="
             relative z-20
             mx-auto w-full max-w-[1600px]
-            px-6 py-12
-            sm:px-10 lg:px-16
+            px-6 py-12 sm:px-10 lg:px-16
           "
         >
           <motion.div
-            key={activeCategory}
+            key={selectedCategoryKey}
             initial={
               reduceMotion
                 ? false
@@ -864,7 +1177,8 @@ export default function SherwanisPage() {
               className="
                 font-display text-[38px]
                 leading-[1.08]
-                text-[#F5EFE3]!
+                wrap-break-word
+                text-[#FCF7F0]!
                 sm:text-[46px]
                 lg:text-[54px]
               "
@@ -879,7 +1193,7 @@ export default function SherwanisPage() {
                 mt-4 max-w-120
                 font-display text-[17px]
                 leading-relaxed
-                text-[#F5EFE3]!
+                text-[#FCF7F0]!
                 sm:text-lg
               "
             >
@@ -902,7 +1216,7 @@ export default function SherwanisPage() {
       <section
         className="
           border-b border-[#D8C9B7]
-          bg-[#F5EFE3]
+          bg-[#F8F0E6]
         "
       >
         <div
@@ -914,39 +1228,41 @@ export default function SherwanisPage() {
             xl:justify-between
           "
         >
-          {/* Category tabs */}
+          {/* Dynamic category tabs */}
 
           <nav
             aria-label="Sherwani categories"
-            className="flex flex-wrap items-center gap-2"
+            className="
+              flex min-w-0 flex-wrap
+              items-center gap-2
+            "
           >
             {categories.map((category) => {
               const active =
-                activeCategory === category.key;
+                selectedCategoryKey === category.key;
 
               return (
                 <Link
                   key={category.key}
                   to={category.path}
-                  aria-current={
-                    active ? "page" : undefined
-                  }
+                  aria-current={active ? "page" : undefined}
                   className={`
                     relative isolate inline-flex
                     min-h-11 items-center
                     justify-center overflow-hidden
                     border px-4 py-3
-                    text-[11px] font-medium
-                    uppercase tracking-widest
+                    text-center text-[11px]
+                    font-medium uppercase
+                    tracking-widest
                     transition-colors duration-300
-                    focus-visible:outline-2
-                    focus-visible:outline-offset-2
                     sm:px-5
+
+                    ${focusClass}
 
                     ${
                       active
-                        ? "border-[#49301F] text-[#F5EFE3]!"
-                        : "border-[#D8C9B7] text-[#49301F]! hover:border-[#BD9866] hover:bg-[#EDE0CE]"
+                        ? "border-[#49301F] text-[#FCF7F0]!"
+                        : "border-[#D8C9B7] text-[#49301F]! hover:border-[#BD9866] hover:bg-[#E8DACB]"
                     }
                   `}
                 >
@@ -959,8 +1275,7 @@ export default function SherwanisPage() {
                         bg-[#49301F]
                       "
                       transition={{
-                        duration:
-                          reduceMotion ? 0 : 0.3,
+                        duration: reduceMotion ? 0 : 0.3,
                       }}
                     />
                   )}
@@ -975,13 +1290,19 @@ export default function SherwanisPage() {
 
           <div
             className="
-              flex flex-wrap items-center
-              justify-between gap-4
+              flex shrink-0 flex-col
+              items-start gap-4
+              sm:flex-row sm:items-center
+              sm:justify-between
             "
           >
             <p
+              role="status"
               aria-live="polite"
-              className="text-sm text-[#604531]!"
+              className="
+                shrink-0 text-sm
+                text-[#604531]!
+              "
             >
               {filteredSherwanis.length}{" "}
               {filteredSherwanis.length === 1
@@ -1002,6 +1323,7 @@ export default function SherwanisPage() {
       ===================================================== */}
 
       <section
+        aria-label="Sherwani collection"
         className="
           mx-auto max-w-[1600px]
           px-5 py-8
@@ -1011,73 +1333,89 @@ export default function SherwanisPage() {
       >
         {filteredSherwanis.length > 0 ? (
           <motion.div
-            key={`${activeCategory}-${sort}`}
+            key={`${selectedCategoryKey}-${sort}`}
             className="
-              grid auto-rows-fr grid-cols-1
-              gap-5
+              grid auto-rows-fr
+              grid-cols-1 items-stretch gap-5
               min-[480px]:grid-cols-2
               lg:grid-cols-3
               xl:grid-cols-4
             "
           >
-            {filteredSherwanis.map(
-              (item, index) => (
-                <SherwaniCard
-                  key={item.id}
-                  item={item}
-                  index={index}
-                />
-              ),
-            )}
+            {filteredSherwanis.map((product, index) => (
+              <SherwaniCard
+                key={product.id}
+                product={product}
+                index={index}
+              />
+            ))}
           </motion.div>
         ) : (
-          /* Empty collection state */
-
-          <div
+          <motion.div
+            initial={
+              reduceMotion
+                ? false
+                : { opacity: 0 }
+            }
+            animate={{
+              opacity: 1,
+            }}
+            transition={{
+              duration: reduceMotion ? 0 : 0.4,
+            }}
             className="
               flex min-h-60 flex-col
               items-center justify-center
               border border-[#D8C9B7]
-              bg-[#F9F4EB]
+              bg-[#FCF7F0]
               px-6 py-10 text-center
             "
           >
+            {/* Empty collection state */}
+
             <h2
               className="
                 font-display text-3xl
                 text-[#28190F]!
               "
             >
-              No pieces found
+              {categoryUnavailable
+                ? "Category Unavailable"
+                : "No Pieces Found"}
             </h2>
 
             <p
               className="
-                mt-3 max-w-sm text-sm
+                mt-3 max-w-md text-sm
                 leading-relaxed
                 text-[#604531]!
               "
             >
-              {activeCategory === "all"
-                ? "Our sherwani collection will be updated soon."
-                : "No sherwanis are currently available in this category. Explore our other pieces."}
+              {categoryUnavailable
+                ? "This category is currently unavailable. Please explore our complete sherwani collection."
+                : isAllCategories
+                  ? "There are currently no sherwanis available in this collection."
+                  : "No sherwanis are currently available in this category. Explore our other pieces."}
             </p>
 
             <Link
               to={
-                activeCategory === "all"
+                isAllCategories
                   ? "/en/collections"
-                  : "/en/sherwanis"
+                  : SHERWANIS_PATH
               }
-              className="
+              className={`
                 mt-6 inline-flex items-center gap-2
                 border-b border-[#BD9866]
-                pb-1 text-sm text-[#49301F]!
+                pb-1 text-sm
+                text-[#49301F]!
                 transition-colors
                 hover:text-[#87623E]!
-              "
+
+                ${focusClass}
+              `}
             >
-              {activeCategory === "all"
+              {isAllCategories
                 ? "Explore Our Collections"
                 : "View All Sherwanis"}
 
@@ -1087,7 +1425,7 @@ export default function SherwanisPage() {
                 aria-hidden="true"
               />
             </Link>
-          </div>
+          </motion.div>
         )}
       </section>
 
@@ -1099,26 +1437,31 @@ export default function SherwanisPage() {
         <div
           className="
             mx-auto grid max-w-[1600px]
-            overflow-hidden bg-[#EDE0CE]
-            md:grid-cols-[1fr_1fr]
+            overflow-hidden
+            border border-[#D8C9B7]
+            bg-[#E8DACB]
+            md:grid-cols-2
           "
         >
-          {/* Editorial image */}
+          {/* Separate editorial PNG image */}
 
           <div
             className="
               relative min-h-62.5
               overflow-hidden
+              bg-[#E8DACB]
               sm:min-h-72.5
+              md:min-h-85
             "
           >
             <img
-              src="/images/sherwani-collection.png"
+              src={EDITORIAL_IMAGE}
               alt="Muhurtham sherwani collection"
               loading="lazy"
               decoding="async"
               className="
-                absolute inset-0 h-full w-full
+                absolute inset-0
+                h-full w-full
                 object-cover object-center
               "
             />
@@ -1139,10 +1482,12 @@ export default function SherwanisPage() {
               opacity: 1,
               y: 0,
             }}
-            viewport={{ once: true }}
+            viewport={{
+              once: true,
+              amount: 0.15,
+            }}
             transition={{
-              duration:
-                reduceMotion ? 0 : 0.65,
+              duration: reduceMotion ? 0 : 0.65,
             }}
             className="
               flex flex-col items-start
@@ -1166,21 +1511,24 @@ export default function SherwanisPage() {
 
             <div
               aria-hidden="true"
-              className="mt-5 h-px w-12 bg-[#BD9866]"
+              className="
+                mt-5 h-px w-12
+                bg-[#BD9866]
+              "
             />
 
             <p
               className="
                 mt-5 max-w-110
                 font-display text-lg
-                leading-relaxed text-[#604531]!
+                leading-relaxed
+                text-[#604531]!
               "
             >
-              Every piece is selected with an
-              appreciation for detail, proportion
-              and timeless Indian craftsmanship —
-              creating a collection that feels
-              considered today and cherished tomorrow.
+              Every piece is selected with an appreciation
+              for detail, proportion and timeless Indian
+              craftsmanship — creating a collection that
+              feels considered today and cherished tomorrow.
             </p>
 
             <p
@@ -1206,8 +1554,9 @@ export default function SherwanisPage() {
       <section
         className="
           border-t border-[#D8C9B7]
-          bg-[#F5EFE3] px-6 py-12
-          text-center sm:py-14 lg:py-16
+          bg-[#F8F0E6]
+          px-6 py-12 text-center
+          sm:py-14 lg:py-16
         "
       >
         <motion.div
@@ -1223,7 +1572,10 @@ export default function SherwanisPage() {
             opacity: 1,
             y: 0,
           }}
-          viewport={{ once: true }}
+          viewport={{
+            once: true,
+            amount: 0.2,
+          }}
           transition={{
             duration: reduceMotion ? 0 : 0.65,
           }}
@@ -1232,7 +1584,8 @@ export default function SherwanisPage() {
           <h2
             className="
               font-display text-[32px]
-              leading-tight text-[#28190F]!
+              leading-tight
+              text-[#28190F]!
               sm:text-[40px]
             "
           >
@@ -1243,7 +1596,8 @@ export default function SherwanisPage() {
             className="
               mx-auto mt-4 max-w-lg
               font-display text-lg
-              leading-relaxed text-[#604531]!
+              leading-relaxed
+              text-[#604531]!
             "
           >
             Discover our sherwani collection through
@@ -1255,6 +1609,8 @@ export default function SherwanisPage() {
           </div>
         </motion.div>
       </section>
+
+      {/* Header and Footer are rendered globally in App.tsx. */}
     </main>
   );
 }

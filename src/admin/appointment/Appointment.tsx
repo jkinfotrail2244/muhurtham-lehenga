@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarClock,
   Check,
@@ -10,7 +10,6 @@ import {
   Search,
   UserX,
   X,
-  AlertCircle,
 } from "lucide-react";
 
 import {
@@ -20,14 +19,22 @@ import {
   rejectAppointment,
   modifyAppointment,
   formatAppointmentDate,
+  getTodayDateString,
+  normalizeAppointmentTime,
+  readAppointments,
+  type AppointmentResult,
   type Appointment,
   type AppointmentStatus,
-} from "../service/appointmentService";
+} from "../services/appointmentService";
 
 import {
   getSlotsForDate,
+  isConsultationSlotAvailable,
   useAvailability,
-} from "../service/availabilityService";
+} from "../services/availabilityService";
+
+import AdminDropdown from "../components/AdminDropdown";
+import { confirmAction, notifyError, notifySuccess } from "../services/adminAlerts";
 
 import "./appointment.css";
 
@@ -65,10 +72,14 @@ export default function AppointmentPage() {
   const [filterTab, setFilterTab] = useState<"ALL" | AppointmentStatus>("ALL");
 
   // Dialog states
-  const [acceptItem, setAcceptItem] = useState<Appointment | null>(null);
   const [rejectItem, setRejectItem] = useState<Appointment | null>(null);
   const [modifyItem, setModifyItem] = useState<Appointment | null>(null);
-  const [detailsItem, setDetailsItem] = useState<Appointment | null>(null);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
+  const detailsItem = appointments.find((item) => item.id === detailsId) ?? null;
+
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const modalOpen = Boolean(rejectItem || modifyItem || detailsItem);
 
   // Form states for dialogs
   const [rejectionReason, setRejectionReason] = useState("Requested time unavailable");
@@ -77,35 +88,86 @@ export default function AppointmentPage() {
   const [proposedDate, setProposedDate] = useState("");
   const [proposedTime, setProposedTime] = useState("");
   const [actionError, setActionError] = useState("");
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(new Date());
-  const todayDate = ["year", "month", "day"]
-    .map((part) => today.find((item) => item.type === part)?.value ?? "")
-    .join("-");
-  const proposedSlots = proposedDate && modifyItem
-    ? getSlotsForDate(proposedDate, appointments.filter((a) => a.id !== modifyItem.id), availability)
-        .filter((slot) => slot.isAvailable)
-    : [];
-
+  // Keep the calendar and KPI date current in the showroom timezone.
+  const [, setClock] = useState(() => Date.now());
   useEffect(() => {
-    function onEscape(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      setAcceptItem(null);
-      setRejectItem(null);
-      setModifyItem(null);
-      setDetailsItem(null);
-      setActionError("");
-    }
-    document.addEventListener("keydown", onEscape);
-    return () => document.removeEventListener("keydown", onEscape);
+    const refresh = () => setClock(Date.now());
+    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, []);
 
+  const todayDate = getTodayDateString();
+  const proposedSlots = proposedDate && modifyItem && proposedDate >= todayDate
+    ? getSlotsForDate(
+        proposedDate,
+        appointments.filter((item) => item.id !== modifyItem.id),
+        availability,
+      ).filter((slot) => slot.isAvailable)
+    : [];
+  const proposedTimeValid = Boolean(
+    proposedTime && proposedSlots.some((slot) => slot.time === proposedTime),
+  );
+
+  // A second administrator/tab may have handled the request already.
+  const pendingItem = (id: string) =>
+    appointments.find((item) => item.id === id && item.status === "Pending");
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const previousFocus = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    const dialog = document.querySelector<HTMLElement>(".mc-apt-dialog");
+    dialog?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
+
+    function handleKeyboard(event: KeyboardEvent) {
+      // SweetAlert2 owns focus while a confirmation or notification is open.
+      if (busyRef.current || event.defaultPrevented) return;
+      if (event.key === "Escape") {
+        setRejectItem(null);
+        setModifyItem(null);
+        setDetailsId(null);
+        setActionError("");
+        return;
+      }
+      if (event.key !== "Tab" || !dialog) return;
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]',
+      )).filter((element) => element.getClientRects().length > 0);
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", handleKeyboard);
+    return () => {
+      document.removeEventListener("keydown", handleKeyboard);
+      if (!busyRef.current && previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [modalOpen]);
+
   function canAccept(item: Appointment) {
-    if (!appointments.some((a) => a.id === item.id && a.status === "Pending")) return false;
-    return item.date >= todayDate && Boolean(getSlotsForDate(
-      item.date, appointments.filter((a) => a.id !== item.id), availability,
-    ).find((slot) => slot.time === item.time && slot.isAvailable));
+    const current = pendingItem(item.id);
+    if (!current || current.date < todayDate) return false;
+    return getSlotsForDate(
+      current.date,
+      appointments.filter((appointment) => appointment.id !== current.id),
+      availability,
+    ).some((slot) =>
+      slot.time === normalizeAppointmentTime(current.time) && slot.isAvailable,
+    );
   }
 
   /* ==========================================================
@@ -134,87 +196,161 @@ export default function AppointmentPage() {
   }, [appointments, search, filterTab]);
 
   /* ==========================================================
-     ACCEPT HANDLER
+     SHARED CONFIRMATION AND MUTATION FLOW
   ========================================================== */
 
-  function handleConfirmAccept() {
-    if (!acceptItem) return;
-    if (!canAccept(acceptItem)) {
-      setActionError("This request or time slot is no longer available. Please propose another time.");
-      return;
-    }
-    const res = acceptAppointment(acceptItem.id);
-    if (!res.success) {
-      setActionError(res.error || "Failed to accept appointment.");
-      return;
-    }
-    setAcceptItem(null);
+  async function runAction(
+    item: Appointment,
+    title: string,
+    description: string,
+    confirmLabel: string,
+    mutate: (current: Appointment) => AppointmentResult,
+    onSaved: () => void,
+    successTitle: string,
+    successMessage: string,
+  ) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
     setActionError("");
+
+    try {
+      const confirmed = await confirmAction(title, description, confirmLabel);
+      if (!confirmed) return;
+
+      // Re-read storage after the administrator confirms, not before.
+      const current = readAppointments().find((row) => row.id === item.id);
+      if (!current || current.status !== "Pending" ||
+          current.date !== item.date ||
+          normalizeAppointmentTime(current.time) !== normalizeAppointmentTime(item.time)) {
+        throw new Error("This request has changed or has already been handled. Close this dialog and review the latest appointment.");
+      }
+
+      const response = mutate(current);
+      if (!response.success) {
+        throw new Error(response.error || "Unable to update this appointment.");
+      }
+
+      onSaved();
+      await notifySuccess(successTitle, successMessage);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Unable to update this appointment.");
+      await notifyError(error);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   }
 
-  /* ==========================================================
-     REJECT HANDLER
-  ========================================================== */
+  async function handleConfirmAccept(item: Appointment) {
+    if (!canAccept(item)) {
+      await notifyError("This request or time slot is no longer available. Please propose another time.");
+      return;
+    }
 
-  function handleConfirmReject() {
-    if (!rejectItem) return;
-    const finalReason =
-      rejectionReason === "Other"
-        ? customRejectReason.trim()
-        : rejectionReason;
+    await runAction(
+      item,
+      "Accept appointment?",
+      `${item.customer} · ${formatAppointmentDate(item.date)} at ${item.time}. This will confirm the reserved consultation.`,
+      "Confirm acceptance",
+      (current) => {
+        const others = readAppointments().filter((row) => row.id !== current.id);
+        if (!isConsultationSlotAvailable(current.date, current.time, others)) {
+          return { success: false, error: "The requested time is no longer available. Please propose another time." };
+        }
+        return acceptAppointment(current.id);
+      },
+      () => {},
+      "Appointment accepted",
+      "The appointment status has been updated. Contact the customer separately to confirm their visit.",
+    );
+  }
+
+  async function reportFormError(message: string) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setActionError(message);
+    try {
+      await notifyError(message);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmReject() {
+    if (!rejectItem || busyRef.current) return;
+    const finalReason = rejectionReason === "Other"
+      ? customRejectReason.trim()
+      : rejectionReason.trim();
 
     if (!finalReason) {
-      setActionError("Please provide a reason for rejection.");
+      await reportFormError("Please provide a reason for rejection.");
       return;
     }
 
-    const res = rejectAppointment(rejectItem.id, finalReason);
-    if (!res.success) {
-      setActionError(res.error || "Failed to reject appointment.");
-      return;
-    }
-    setRejectItem(null);
-    setCustomRejectReason("");
-    setActionError("");
+    await runAction(
+      rejectItem,
+      "Reject appointment?",
+      "The pending request will be rejected and its reserved time slot released.",
+      "Reject appointment",
+      (current) => rejectAppointment(current.id, finalReason),
+      () => {
+        setRejectItem(null);
+        setCustomRejectReason("");
+      },
+      "Appointment rejected",
+      "The appointment status has been updated and the slot released. Please notify the customer separately.",
+    );
   }
 
-  /* ==========================================================
-     MODIFY HANDLER
-  ========================================================== */
-
-  function handleConfirmModify() {
-    if (!modifyItem) return;
+  async function handleConfirmModify() {
+    if (!modifyItem || busyRef.current) return;
     const trimmedReason = modifyReason.trim();
+
     if (!trimmedReason) {
-      setActionError("Please provide an explanation for the customer.");
+      await reportFormError("Please provide an explanation for the customer.");
       return;
     }
 
     if (Boolean(proposedDate) !== Boolean(proposedTime)) {
-      setActionError("Select both a proposed date and time, or leave both empty.");
-      return;
-    }
-    if (proposedDate && (proposedDate < todayDate ||
-        !proposedSlots.some((slot) => slot.time === proposedTime))) {
-      setActionError("The proposed time is no longer available. Choose another slot.");
+      await reportFormError("Select both a proposed date and time, or leave both empty.");
       return;
     }
 
-    const res = modifyAppointment(modifyItem.id, {
-      reason: trimmedReason,
-      proposedDate: proposedDate || undefined,
-      proposedTime: proposedTime || undefined,
-    });
-
-    if (!res.success) {
-      setActionError(res.error || "Failed to submit modification request.");
+    if (proposedDate && !proposedTimeValid) {
+      await reportFormError("The proposed time is no longer available. Choose another slot.");
       return;
     }
-    setModifyItem(null);
-    setModifyReason("");
-    setProposedDate("");
-    setProposedTime("");
-    setActionError("");
+
+    await runAction(
+      modifyItem,
+      "Request a modification?",
+      "The original reservation will be released. A proposed time is not reserved until a new booking request is created.",
+      "Save modification",
+      (current) => {
+        if (proposedDate && proposedTime) {
+          const others = readAppointments().filter((row) => row.id !== current.id);
+          if (!isConsultationSlotAvailable(proposedDate, proposedTime, others)) {
+            return { success: false, error: "The proposed time is no longer available. Choose another slot." };
+          }
+        }
+        return modifyAppointment(current.id, {
+          reason: trimmedReason,
+          proposedDate: proposedDate || undefined,
+          proposedTime: proposedTime || undefined,
+        });
+      },
+      () => {
+        setModifyItem(null);
+        setModifyReason("");
+        setProposedDate("");
+        setProposedTime("");
+      },
+      "Modification saved",
+      "The proposal was saved. Contact the customer to agree on a new booking; no proposed slot has been reserved.",
+    );
   }
 
   return (
@@ -266,7 +402,7 @@ export default function AppointmentPage() {
           </div>
           <span className="mc-apt-stat-title">Modifications</span>
           <strong>{stats.modificationRequested}</strong>
-          <small>Awaiting customer agreement</small>
+          <small>Awaiting a new booking</small>
         </div>
 
         <div className="mc-apt-stat-card">
@@ -298,7 +434,7 @@ export default function AppointmentPage() {
           </label>
 
           <div className="mc-apt-filter-group">
-            <div className="mc-apt-tabs" role="tablist">
+            <div className="mc-apt-tabs" role="group" aria-label="Filter appointments by status">
               {(
                 [
                   "ALL",
@@ -313,8 +449,7 @@ export default function AppointmentPage() {
                   type="button"
                   className={`mc-apt-tab ${filterTab === tab ? "active" : ""}`}
                   onClick={() => setFilterTab(tab)}
-                  role="tab"
-                  aria-selected={filterTab === tab}
+                  aria-pressed={filterTab === tab}
                 >
                   {tab === "Modification Requested" ? "Modifications" : tab}
                 </button>
@@ -382,11 +517,9 @@ export default function AppointmentPage() {
                           <button
                             type="button"
                             className="mc-btn-accept"
-                            title="Accept appointment"
-                            onClick={() => {
-                              setActionError("");
-                              setAcceptItem(item);
-                            }}
+                            title={canAccept(item) ? "Accept appointment" : "Requested time unavailable"}
+                            disabled={busy || !canAccept(item)}
+                            onClick={() => void handleConfirmAccept(item)}
                           >
                             <Check size={14} />
                             Accept
@@ -397,6 +530,7 @@ export default function AppointmentPage() {
                             type="button"
                             className="mc-btn-reject"
                             title="Reject appointment"
+                            disabled={busy}
                             onClick={() => {
                               setActionError("");
                               setRejectionReason("Requested time unavailable");
@@ -413,6 +547,7 @@ export default function AppointmentPage() {
                             type="button"
                             className="mc-btn-modify"
                             title="Ask to modify date or time"
+                            disabled={busy}
                             onClick={() => {
                               setActionError("");
                               setModifyReason("");
@@ -430,7 +565,9 @@ export default function AppointmentPage() {
                             type="button"
                             className="mc-btn-view-details"
                             title="View full details"
-                            onClick={() => setDetailsItem(item)}
+                            aria-label={`View details for ${item.customer}`}
+                            disabled={busy}
+                            onClick={() => setDetailsId(item.id)}
                           >
                             <Eye size={14} />
                           </button>
@@ -439,7 +576,8 @@ export default function AppointmentPage() {
                         <button
                           type="button"
                           className="mc-btn-view-details"
-                          onClick={() => setDetailsItem(item)}
+                          disabled={busy}
+                          onClick={() => setDetailsId(item.id)}
                         >
                           <Eye size={14} />
                           View details
@@ -463,90 +601,6 @@ export default function AppointmentPage() {
       </section>
 
       {/* =====================================================
-          ACCEPT CONFIRMATION MODAL
-      ===================================================== */}
-
-      {acceptItem && (
-        <div className="mc-apt-modal-overlay" role="presentation">
-          <div
-            className="mc-apt-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="mc-accept-title"
-          >
-            <div className="mc-apt-dialog-header">
-              <div className="mc-apt-dialog-title">
-                <span className="mc-apt-eyebrow">CONFIRM APPOINTMENT</span>
-                <h3 id="mc-accept-title">Accept Consultation</h3>
-              </div>
-              <button
-                type="button"
-                className="mc-apt-dialog-close"
-                onClick={() => setAcceptItem(null)}
-                aria-label="Close dialog"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <p style={{ color: "#687069", fontSize: 13, marginBottom: 16 }}>
-              You are confirming the following private appointment:
-            </p>
-
-            <div className="mc-apt-summary-box">
-              <div className="mc-apt-summary-item">
-                <span>Customer</span>
-                <strong>{acceptItem.customer}</strong>
-              </div>
-              <div className="mc-apt-summary-item">
-                <span>Service</span>
-                <strong>{acceptItem.service}</strong>
-              </div>
-              <div className="mc-apt-summary-item">
-                <span>Requested Date</span>
-                <strong>{formatAppointmentDate(acceptItem.date)}</strong>
-              </div>
-              <div className="mc-apt-summary-item">
-                <span>Time Slot</span>
-                <strong>{acceptItem.time}</strong>
-              </div>
-            </div>
-
-            {!canAccept(acceptItem) && (
-              <p role="alert" style={{ color: "#974b2c", marginBottom: 16 }}>
-                <AlertCircle size={16} /> This time is unavailable or at capacity.
-                Please propose another date or time.
-              </p>
-            )}
-
-            {actionError && (
-              <p role="alert" style={{ color: "#9c412f", fontSize: 12, marginBottom: 12 }}>
-                {actionError}
-              </p>
-            )}
-
-            <div className="mc-apt-dialog-actions">
-              <button
-                type="button"
-                className="mc-apt-dialog-cancel"
-                onClick={() => setAcceptItem(null)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="mc-apt-dialog-confirm-accept"
-                disabled={!canAccept(acceptItem)}
-                onClick={handleConfirmAccept}
-              >
-                Confirm Acceptance
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* =====================================================
           REJECT REASON MODAL
       ===================================================== */}
 
@@ -566,6 +620,7 @@ export default function AppointmentPage() {
               <button
                 type="button"
                 className="mc-apt-dialog-close"
+                disabled={busy}
                 onClick={() => setRejectItem(null)}
                 aria-label="Close dialog"
               >
@@ -587,27 +642,29 @@ export default function AppointmentPage() {
             </div>
 
             <div className="mc-apt-form-field">
-              <label htmlFor="reject-reason-select">Reason for rejection *</label>
-              <select
-                id="reject-reason-select"
+              <AdminDropdown
+                label="Reason for rejection *"
                 value={rejectionReason}
-                onChange={(e) => setRejectionReason(e.target.value)}
-              >
-                <option value="Requested time unavailable">
-                  Requested time unavailable
-                </option>
-                <option value="Showroom closed for private event">
-                  Showroom closed for private event
-                </option>
-                <option value="Appointment slot fully booked">
-                  Appointment slot fully booked
-                </option>
-                <option value="Stylist unavailable on this date">
-                  Stylist unavailable on this date
-                </option>
-                <option value="Other">Other custom reason</option>
-              </select>
+                disabled={busy}
+                onChange={(value) => {
+                  setRejectionReason(value);
+                  setActionError("");
+                }}
+                options={[
+                  { value: "Requested time unavailable", label: "Requested time unavailable" },
+                  { value: "Showroom closed for private event", label: "Showroom closed for private event" },
+                  { value: "Appointment slot fully booked", label: "Appointment slot fully booked" },
+                  { value: "Stylist unavailable on this date", label: "Stylist unavailable on this date" },
+                  { value: "Other", label: "Other custom reason" },
+                ]}
+              />
             </div>
+
+            {!pendingItem(rejectItem.id) && (
+              <p role="alert" className="mc-apt-field-error">
+                This request has already changed. Close the dialog and review its latest status.
+              </p>
+            )}
 
             {rejectionReason === "Other" && (
               <div className="mc-apt-form-field">
@@ -618,6 +675,7 @@ export default function AppointmentPage() {
                   id="custom-reject-reason"
                   rows={3}
                   value={customRejectReason}
+                  disabled={busy}
                   placeholder="Explain why this request is being declined..."
                   onChange={(e) => setCustomRejectReason(e.target.value)}
                 />
@@ -625,7 +683,7 @@ export default function AppointmentPage() {
             )}
 
             {actionError && (
-              <p role="alert" style={{ color: "#9c412f", fontSize: 12, marginBottom: 12 }}>
+              <p role="alert" className="mc-apt-field-error">
                 {actionError}
               </p>
             )}
@@ -634,6 +692,7 @@ export default function AppointmentPage() {
               <button
                 type="button"
                 className="mc-apt-dialog-cancel"
+                disabled={busy}
                 onClick={() => setRejectItem(null)}
               >
                 Cancel
@@ -641,7 +700,8 @@ export default function AppointmentPage() {
               <button
                 type="button"
                 className="mc-apt-dialog-confirm-reject"
-                onClick={handleConfirmReject}
+                disabled={busy || !pendingItem(rejectItem.id)}
+                onClick={() => void handleConfirmReject()}
               >
                 Reject Appointment
               </button>
@@ -670,6 +730,7 @@ export default function AppointmentPage() {
               <button
                 type="button"
                 className="mc-apt-dialog-close"
+                disabled={busy}
                 onClick={() => setModifyItem(null)}
                 aria-label="Close dialog"
               >
@@ -699,18 +760,20 @@ export default function AppointmentPage() {
                 rows={3}
                 placeholder="e.g. We have a bridal party at 10:00 AM. Would 2:30 PM on the same date or the following Saturday work for you?"
                 value={modifyReason}
+                disabled={busy}
                 onChange={(e) => setModifyReason(e.target.value)}
                 required
               />
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div className="mc-apt-date-time-grid">
               <div className="mc-apt-form-field">
                 <label htmlFor="proposed-date">Proposed date (optional)</label>
                 <input
                   id="proposed-date"
                   type="date"
                   min={todayDate}
+                  disabled={busy}
                   value={proposedDate}
                   onChange={(e) => {
                     setProposedDate(e.target.value);
@@ -721,33 +784,51 @@ export default function AppointmentPage() {
               </div>
 
               <div className="mc-apt-form-field">
-                <label htmlFor="proposed-time">Proposed time (optional)</label>
-                <select
-                  id="proposed-time"
-                  value={proposedTime}
-                  disabled={!proposedDate}
-                  onChange={(e) => { setProposedTime(e.target.value); setActionError(""); }}
-                >
-                  <option value="">No specific time proposed</option>
-                  {proposedSlots.map((slot) => (
-                    <option key={slot.time} value={slot.time}>
-                      {slot.time}
-                    </option>
-                  ))}
-                </select>
+                <AdminDropdown
+                  label="Proposed time (optional)"
+                  value={proposedTimeValid ? proposedTime : ""}
+                  disabled={busy || !proposedDate || !proposedSlots.length}
+                  onChange={(value) => {
+                    setProposedTime(value);
+                    setActionError("");
+                  }}
+                  options={[
+                    { value: "", label: "No specific time proposed" },
+                    ...proposedSlots.map((slot) => ({ value: slot.time, label: slot.time })),
+                  ]}
+                />
+                {proposedDate && !proposedSlots.length && (
+                  <small className="mc-apt-field-note" role="status">
+                    No available consultation times on this date.
+                  </small>
+                )}
+                {proposedTime && !proposedTimeValid && (
+                  <small className="mc-apt-field-note mc-apt-field-error" role="alert">
+                    The selected time has become unavailable.
+                  </small>
+                )}
               </div>
             </div>
 
-            {actionError && (
-              <p role="alert" style={{ color: "#9c412f", fontSize: 12, marginBottom: 12 }}>
-                {actionError}
+            {!pendingItem(modifyItem.id) && (
+              <p role="alert" className="mc-apt-field-error">
+                This request has already changed. Close the dialog and review its latest status.
               </p>
+            )}
+
+            <p className="mc-apt-field-note">
+              All times use Switzerland time. A modification releases the original slot; the proposed slot is not held.
+            </p>
+
+            {actionError && (
+              <p role="alert" className="mc-apt-field-error">{actionError}</p>
             )}
 
             <div className="mc-apt-dialog-actions">
               <button
                 type="button"
                 className="mc-apt-dialog-cancel"
+                disabled={busy}
                 onClick={() => setModifyItem(null)}
               >
                 Cancel
@@ -755,7 +836,8 @@ export default function AppointmentPage() {
               <button
                 type="button"
                 className="mc-apt-dialog-confirm-modify"
-                onClick={handleConfirmModify}
+                disabled={busy || !pendingItem(modifyItem.id)}
+                onClick={() => void handleConfirmModify()}
               >
                 Submit Modification
               </button>
@@ -784,7 +866,7 @@ export default function AppointmentPage() {
               <button
                 type="button"
                 className="mc-apt-dialog-close"
-                onClick={() => setDetailsItem(null)}
+                onClick={() => setDetailsId(null)}
                 aria-label="Close dialog"
               >
                 <X size={18} />
@@ -829,7 +911,9 @@ export default function AppointmentPage() {
                     padding: "12px 14px",
                     borderRadius: 8,
                     border: "1px solid #ebd9b8",
-                    color: "#4f493d",
+                    color: "#604531",
+                    whiteSpace: "pre-wrap",
+                    overflowWrap: "anywhere",
                     fontSize: 13,
                     lineHeight: 1.6,
                   }}
@@ -859,7 +943,7 @@ export default function AppointmentPage() {
 
             {detailsItem.modificationProposal && (
               <div className="mc-apt-form-field">
-                <label style={{ color: "#875f28" }}>Modification proposal</label>
+                <label style={{ color: "#875f28" }}>Modification proposal (not reserved)</label>
                 <div
                   style={{
                     background: "#fbf5e7",
@@ -897,7 +981,7 @@ export default function AppointmentPage() {
               <button
                 type="button"
                 className="mc-apt-dialog-cancel"
-                onClick={() => setDetailsItem(null)}
+                onClick={() => setDetailsId(null)}
               >
                 Close
               </button>

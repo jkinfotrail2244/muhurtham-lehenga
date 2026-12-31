@@ -1,6 +1,9 @@
+import {
+  useEffect,
+  useState,
+} from "react";
 
-import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link } from "react-router-dom";
 
 import {
   ArrowUpRight,
@@ -19,13 +22,16 @@ import type {
   PublicCollection,
 } from "../admin/services/productService";
 
-import {
-  useOffers,
-  getBestOfferForProduct,
-  formatOfferDiscount,
-} from "../admin/service/offerService";
-
 import "./StorefrontProducts.css";
+
+/* ==========================================================
+   MUHURTHAM COLLECTION
+   STOREFRONT PRODUCTS
+========================================================== */
+
+/* ==========================================================
+   TYPES
+========================================================== */
 
 type Props = {
   collection?: PublicCollection;
@@ -33,59 +39,228 @@ type Props = {
   limit?: number;
 };
 
-function money(value: number): string {
-  return new Intl.NumberFormat("en-LK", {
-    style: "currency",
-    currency: "LKR",
-    maximumFractionDigits: 0,
-  }).format(value);
-}
+type ProductImageProps = {
+  src?: string;
+  alt: string;
+  preview?: boolean;
+};
+
+/* ==========================================================
+   COLLECTION TITLES
+========================================================== */
 
 const COLLECTION_TITLES: Record<
   PublicCollection,
   string
 > = {
-  all: "Discover our collections",
-  collections: "Discover our collections",
+  all: "Discover Our Collections",
+
+  collections: "Discover Our Collections",
+
   lehengas: "Lehenga Collection",
+
   sarees: "Saree Collection",
+
   sherwanis: "Sherwani Collection",
+
+  anarkalis: "Anarkali Collection",
+
+  jewellery: "Jewellery Collection",
 };
+
+/* ==========================================================
+   PRODUCT DETAILS ROUTE
+========================================================== */
+
+function getDetailsPath(
+  product: Product,
+): string {
+  const collection =
+    getProductCollectionPath(product);
+
+  const identifier =
+    getProductSlug(product) ||
+    String(product.id);
+
+  return `/en/${collection}/${encodeURIComponent(
+    identifier,
+  )}`;
+}
+
+/* ==========================================================
+   SAFE PRODUCT IMAGE
+
+   Display a branded placeholder if the image is missing
+   or cannot be loaded.
+========================================================== */
+
+function ProductImage({
+  src,
+  alt,
+  preview = false,
+}: ProductImageProps) {
+  const [failed, setFailed] =
+    useState(false);
+
+  if (!src?.trim() || failed) {
+    return (
+      <span className="msw-product-placeholder">
+        <ImageOff
+          size={preview ? 35 : 26}
+          strokeWidth={1.3}
+          aria-hidden="true"
+        />
+
+        <small>
+          MUHURTHAM COLLECTION
+        </small>
+      </span>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading={preview ? "eager" : "lazy"}
+      decoding="async"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+/* ==========================================================
+   MAIN STOREFRONT PRODUCTS COMPONENT
+========================================================== */
 
 export default function StorefrontProducts({
   collection = "collections",
   heading,
   limit,
 }: Props) {
-  const location = useLocation();
-  const pathLanguage = location.pathname.split("/")[1] || "en";
-  const language = ["en", "fr", "de", "it"].includes(pathLanguage)
-    ? pathLanguage
-    : "en";
+  /* ========================================================
+     ADMIN PRODUCT SYNCHRONIZATION
+  ======================================================== */
 
-  const products = usePublishedProducts(collection);
+  const products =
+    usePublishedProducts(collection);
 
-  const [selected, setSelected] =
-    useState<Product | null>(null);
+  /* ========================================================
+     SELECTED PRODUCT
 
-  useOffers(); // Subscribe reactively to live offers
+     Store only the ID instead of copying the entire product.
+     Product information remains synchronized with admin.
+  ======================================================== */
+
+  const [selectedId, setSelectedId] =
+    useState<Product["id"] | null>(null);
+
+  const selected =
+    selectedId === null
+      ? null
+      : products.find(
+          (product) =>
+            product.id === selectedId,
+        ) ?? null;
+
+  const previewOpen =
+    selected !== null;
+
+  /* ========================================================
+     VISIBLE PRODUCTS
+  ======================================================== */
 
   const visibleProducts =
-    limit !== undefined
-      ? products.slice(0, Math.max(0, limit))
+    typeof limit === "number" &&
+    Number.isFinite(limit)
+      ? products.slice(
+          0,
+          Math.max(0, Math.floor(limit)),
+        )
       : products;
 
-  /* ======================================
-     DON'T CHANGE THE WEBSITE IF NO
-     PUBLISHED PRODUCTS EXIST
-  ====================================== */
+  /* ========================================================
+     PRODUCT PREVIEW CONTROLS
+  ======================================================== */
+
+  function openPreview(
+    product: Product,
+  ) {
+    setSelectedId(product.id);
+  }
+
+  function closePreview() {
+    setSelectedId(null);
+  }
+
+  /* ========================================================
+     CLOSE PREVIEW WITH ESCAPE
+
+     Prevent background scrolling while preview is open.
+  ======================================================== */
+
+  useEffect(() => {
+    if (!previewOpen) {
+      return;
+    }
+
+    const previousOverflow =
+      document.body.style.overflow;
+
+    document.body.style.overflow =
+      "hidden";
+
+    function handleKeyDown(
+      event: KeyboardEvent,
+    ) {
+      if (event.key === "Escape") {
+        setSelectedId(null);
+      }
+    }
+
+    document.addEventListener(
+      "keydown",
+      handleKeyDown,
+    );
+
+    return () => {
+      document.body.style.overflow =
+        previousOverflow;
+
+      document.removeEventListener(
+        "keydown",
+        handleKeyDown,
+      );
+    };
+  }, [previewOpen]);
+
+  /* ========================================================
+     EMPTY COLLECTION
+
+     Hide this optional section when no published products
+     are available.
+  ======================================================== */
 
   if (visibleProducts.length === 0) {
     return null;
   }
 
+  /* ========================================================
+     RENDER
+  ======================================================== */
+
   return (
-    <section className="msw-products">
+    <section
+      className="msw-products"
+      aria-label={
+        heading ||
+        COLLECTION_TITLES[collection]
+      }
+    >
+      {/* ==================================================
+          SECTION HEADING
+      ================================================== */}
+
       <div className="msw-products-heading">
         <div>
           <span className="msw-products-eyebrow">
@@ -104,102 +279,132 @@ export default function StorefrontProducts({
         </div>
 
         <span className="msw-products-count">
-          {visibleProducts.length} pieces
+          {visibleProducts.length}{" "}
+          {visibleProducts.length === 1
+            ? "piece"
+            : "pieces"}
         </span>
       </div>
 
-      {/* PRODUCT GRID */}
+      {/* ==================================================
+          PRODUCT GRID
+      ================================================== */}
 
       <div className="msw-products-grid">
-        {visibleProducts.map((product: Product) => {
-          const deal = getBestOfferForProduct(product.id, product.price);
+        {visibleProducts.map((product) => (
+          <article
+            key={product.id}
+            className="msw-product-card"
+          >
+            {/* Product photography */}
 
-          return (
-            <article
-              key={product.id}
-              className="msw-product-card"
+            <button
+              type="button"
+              className="msw-product-photo"
+              onClick={() =>
+                openPreview(product)
+              }
+              aria-label={`Preview ${product.name}`}
+              aria-haspopup="dialog"
             >
-              <button
-                type="button"
-                className="msw-product-photo"
-                onClick={() => setSelected(product)}
-                aria-label={`View ${product.name}`}
-              >
-                {product.image ? (
-                  <img
-                    src={product.image}
-                    alt={product.name}
-                    loading="lazy"
-                  />
-                ) : (
-                  <span className="msw-product-placeholder">
-                    <ImageOff size={26} />
+              <ProductImage
+                key={`${product.id}-${product.image}`}
+                src={product.image}
+                alt={product.name}
+              />
 
-                    <small>
-                      MUHURTHAM COLLECTION
-                    </small>
-                  </span>
-                )}
+              {/* Featured product */}
 
-                {product.featured && (
-                  <span className="msw-product-featured">
-                    SIGNATURE PIECE
-                  </span>
-                )}
-
-                {deal && (
-                  <span className="msw-product-offer-badge">
-                    ✦ {formatOfferDiscount(deal.offer)}
-                  </span>
-                )}
-              </button>
-
-              <div className="msw-product-content">
-                <span className="msw-product-category">
-                  {product.category}
+              {product.featured && (
+                <span className="msw-product-featured">
+                  SIGNATURE PIECE
                 </span>
+              )}
+            </button>
 
-                <h3>{product.name}</h3>
+            {/* Product information */}
 
-                {deal ? (
-                  <div className="msw-product-price-row">
-                    <span className="msw-product-price msw-price-discounted">
-                      {money(deal.finalPrice)}
-                    </span>
-                    <span className="msw-price-original">
-                      {money(product.price)}
-                    </span>
-                  </div>
-                ) : (
-                  <p className="msw-product-price">
-                    {money(product.price)}
-                  </p>
-                )}
+            <div className="msw-product-content">
+              <span className="msw-product-category">
+                {product.category}
+              </span>
 
-                <button
-                  className="msw-product-view"
-                  type="button"
-                  onClick={() => setSelected(product)}
+              <h3>
+                {product.name}
+              </h3>
+
+              {/* Product colour */}
+
+              {product.color && (
+                <p
+                  style={{
+                    margin: "8px 0 12px",
+                    color: "#604531",
+                    fontSize: "12px",
+                    letterSpacing: "0.06em",
+                    textTransform: "uppercase",
+                  }}
                 >
-                  VIEW DETAILS
+                  {product.color}
+                </p>
+              )}
 
-                  <ArrowUpRight size={15} />
-                </button>
-              </div>
-            </article>
-          );
-        })}
+              {/* Product description */}
+
+              <p
+                style={{
+                  color: "#604531",
+                  fontSize: "14px",
+                  lineHeight: 1.7,
+                  margin: "8px 0 18px",
+                  display: "-webkit-box",
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: "vertical",
+                  overflow: "hidden",
+                }}
+              >
+                {product.description ||
+                  "A beautifully selected piece from the Muhurtham Collection."}
+              </p>
+
+              {/* Product details link */}
+
+              <Link
+                to={getDetailsPath(product)}
+                className="msw-product-view"
+                style={{
+                  textDecoration: "none",
+                  display: "inline-flex",
+                  alignItems: "center",
+                }}
+              >
+                VIEW DETAILS
+
+                <ArrowUpRight
+                  size={15}
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+              </Link>
+            </div>
+          </article>
+        ))}
       </div>
 
-      {/* PRODUCT PREVIEW */}
+      {/* ==================================================
+          PRODUCT PREVIEW DIALOG
+      ================================================== */}
 
       {selected && (
         <div
           className="msw-product-overlay"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setSelected(null);
+            if (
+              event.target ===
+              event.currentTarget
+            ) {
+              closePreview();
             }
           }}
         >
@@ -209,94 +414,170 @@ export default function StorefrontProducts({
             aria-modal="true"
             aria-label={selected.name}
           >
+            {/* Close button */}
+
             <button
               type="button"
               className="msw-product-close"
-              aria-label="Close product details"
-              onClick={() => setSelected(null)}
+              aria-label="Close product preview"
+              onClick={closePreview}
+              autoFocus
             >
-              <X size={22} />
+              <X
+                size={22}
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
             </button>
 
+            {/* ============================================
+                PRODUCT PREVIEW IMAGE
+            ============================================ */}
+
             <div className="msw-product-dialog-photo">
-              {selected.image ? (
-                <img
-                  src={selected.image}
-                  alt={selected.name}
-                />
-              ) : (
-                <span className="msw-product-placeholder">
-                  <ImageOff size={35} />
-                  <small>
-                    MUHURTHAM COLLECTION
-                  </small>
-                </span>
-              )}
+              <ProductImage
+                key={`${selected.id}-${selected.image}`}
+                src={selected.image}
+                alt={selected.name}
+                preview
+              />
             </div>
+
+            {/* ============================================
+                PRODUCT PREVIEW CONTENT
+            ============================================ */}
 
             <div className="msw-product-dialog-content">
               <span className="msw-products-eyebrow">
                 {selected.category}
               </span>
 
-              <h2>{selected.name}</h2>
+              <h2>
+                {selected.name}
+              </h2>
 
-              {(() => {
-                const selectedDeal = getBestOfferForProduct(
-                  selected.id,
-                  selected.price,
-                );
+              {/* Gold decorative divider */}
 
-                if (selectedDeal) {
-                  return (
-                    <div className="msw-product-dialog-price-row">
-                      <span className="msw-product-dialog-price msw-price-discounted">
-                        {money(selectedDeal.finalPrice)}
-                      </span>
-                      <span className="msw-price-original">
-                        {money(selected.price)}
-                      </span>
-                      <span className="msw-offer-tag">
-                        ✦ {formatOfferDiscount(selectedDeal.offer)}
-                      </span>
-                    </div>
-                  );
-                }
+              <div
+                aria-hidden="true"
+                style={{
+                  width: "48px",
+                  height: "1px",
+                  background: "#BD9866",
+                  margin: "20px 0",
+                }}
+              />
 
-                return (
-                  <p className="msw-product-dialog-price">
-                    {money(selected.price)}
-                  </p>
-                );
-              })()}
+              {/* Product colour */}
+
+              {selected.color && (
+                <p
+                  style={{
+                    color: "#604531",
+                    fontSize: "12px",
+                    letterSpacing: "0.08em",
+                    textTransform: "uppercase",
+                    marginBottom: "15px",
+                  }}
+                >
+                  {selected.color}
+                </p>
+              )}
+
+              {/* Product description */}
 
               <p>
                 {selected.description ||
-                  "A beautiful addition to the Muhurtham Collection."}
+                  "Discover refined craftsmanship and timeless elegance, thoughtfully selected for your most beautiful moments."}
               </p>
+
+              {/* Product availability */}
 
               <span className="msw-product-availability">
                 Available in our collection
               </span>
 
-              <div style={{ display: "flex", gap: "10px", marginTop: "25px", flexWrap: "wrap" }}>
+              {/* ==========================================
+                  PRODUCT ACTIONS
+              ========================================== */}
+
+              <div
+                style={{
+                  display: "flex",
+                  gap: "12px",
+                  marginTop: "25px",
+                  flexWrap: "wrap",
+                }}
+              >
+                {/* View full details */}
+
                 <Link
-                  to={`/${language}/${getProductCollectionPath(selected)}/${getProductSlug(selected)}`}
+                  to={getDetailsPath(selected)}
                   className="msw-product-done"
-                  style={{ textDecoration: "none", textAlign: "center" }}
-                  onClick={() => setSelected(null)}
+                  style={{
+                    textDecoration: "none",
+                    textAlign: "center",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "10px",
+                  }}
+                  onClick={closePreview}
                 >
                   VIEW FULL PIECE
+
+                  <ArrowUpRight
+                    size={15}
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
                 </Link>
 
-                <button
-                  type="button"
+                {/* Appointment */}
+
+                <Link
+                  to="/en/appointment"
                   className="msw-product-done"
-                  onClick={() => setSelected(null)}
+                  style={{
+                    textDecoration: "none",
+                    textAlign: "center",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "10px",
+                  }}
+                  onClick={closePreview}
                 >
-                  CONTINUE EXPLORING
-                </button>
+                  BOOK AN APPOINTMENT
+
+                  <ArrowUpRight
+                    size={15}
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                </Link>
               </div>
+
+              {/* Continue exploring */}
+
+              <button
+                type="button"
+                onClick={closePreview}
+                style={{
+                  marginTop: "22px",
+                  paddingBottom: "4px",
+                  background: "transparent",
+                  border: "none",
+                  borderBottom:
+                    "1px solid #BD9866",
+                  color: "#49301F",
+                  fontSize: "11px",
+                  letterSpacing: "0.1em",
+                  cursor: "pointer",
+                }}
+              >
+                CONTINUE EXPLORING
+              </button>
             </div>
           </div>
         </div>

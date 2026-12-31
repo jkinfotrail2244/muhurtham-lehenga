@@ -1,7 +1,16 @@
 import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import {
   ArrowUpRight,
   ChevronDown,
   Check,
+  ImageOff,
 } from "lucide-react";
 
 import {
@@ -17,82 +26,48 @@ import {
 } from "framer-motion";
 
 import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-
-import {
   usePublishedProducts,
-  getProductSlug,
+  useActiveProductCategories,
+  getProductDetailPath,
+  getProductImages,
+  type Product,
 } from "../admin/services/productService";
 
-/* =========================================================
-   TYPES
-========================================================= */
+import {
+  normalizeCategory,
+  type AdminCategory,
+} from "../admin/services/categoryService";
 
-type Category = "all" | "bridal" | "occasion";
+/* ==========================================================
+   TYPES
+========================================================== */
 
 type SortOption = "newest" | "oldest" | "featured";
 
-type Lehenga = {
-  id: number | string;
-  slug: string;
-  category: Exclude<Category, "all">;
-  image: string;
-  featured?: boolean;
-  name: string;
+type HeroContent = {
+  title: string;
   description: string;
+  image: string;
 };
 
-/* =========================================================
+type CategoryTab = {
+  key: string;
+  label: string;
+  path: string;
+};
+
+/* ==========================================================
    ROUTES
-========================================================= */
+========================================================== */
 
-const ROUTE_PREFIX = "/en";
+const LEHENGAS_PATH = "/en/lehengas";
+const APPOINTMENT_PATH = "/en/appointment";
 
-const LEHENGAS_PATH = `${ROUTE_PREFIX}/lehengas`;
-
-const APPOINTMENT_PATH = `${ROUTE_PREFIX}/appointment`;
-
-/* =========================================================
-   CATEGORY DATA
-========================================================= */
-
-const categories = [
-  {
-    key: "all",
-    label: "All Lehengas",
-    path: LEHENGAS_PATH,
-  },
-  {
-    key: "bridal",
-    label: "Bridal Lehengas",
-    path: `${LEHENGAS_PATH}/bridal`,
-  },
-  {
-    key: "occasion",
-    label: "Guest Lehengas",
-    path: `${LEHENGAS_PATH}/occasion`,
-  },
-] as const;
-
-/* =========================================================
+/* ==========================================================
    HERO CONTENT
+========================================================== */
 
-   Each category has its own PNG background image.
-========================================================= */
-
-const categoryContent: Record<
-  Category,
-  {
-    title: string;
-    description: string;
-    image: string;
-  }
-> = {
+const heroContent = {
   all: {
     title: "Lehengas",
     description:
@@ -113,11 +88,11 @@ const categoryContent: Record<
       "Thoughtfully selected occasionwear for weddings, celebrations and unforgettable moments.",
     image: "/images/lehengas-hero.png",
   },
-};
+} satisfies Record<string, HeroContent>;
 
-/* =========================================================
+/* ==========================================================
    SORT OPTIONS
-========================================================= */
+========================================================== */
 
 const sortOptions: {
   value: SortOption;
@@ -137,22 +112,151 @@ const sortOptions: {
   },
 ];
 
-/* =========================================================
+/* ==========================================================
    SHARED STYLES
-========================================================= */
+========================================================== */
 
-const focusClass =
-  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#BD9866]";
+const focusClass = `
+  focus-visible:outline-2
+  focus-visible:outline-offset-4
+  focus-visible:outline-[#BD9866]
+`;
 
-/* =========================================================
+/* ==========================================================
+   CATEGORY HELPERS
+========================================================== */
+
+function getLegacyCategoryKey(
+  categoryName: string,
+): "bridal" | "occasion" | null {
+  const name = normalizeCategory(categoryName);
+
+  if (
+    name === "bridal lehengas" ||
+    name === "bridal lehenga"
+  ) {
+    return "bridal";
+  }
+
+  if (
+    name === "guest lehengas" ||
+    name === "guest lehenga" ||
+    name === "occasion lehengas" ||
+    name === "occasion lehenga"
+  ) {
+    return "occasion";
+  }
+
+  return null;
+}
+
+/* ==========================================================
+   RESOLVE SELECTED CATEGORY
+========================================================== */
+
+function resolveActiveCategory(
+  categories: AdminCategory[],
+  identifier: string,
+): AdminCategory | undefined {
+  const value = identifier.trim();
+
+  if (!value || value.toLowerCase() === "all") {
+    return undefined;
+  }
+
+  const normalized = normalizeCategory(value);
+
+  // Match category ID.
+
+  const idMatch = categories.find(
+    (category) =>
+      category.id.toLowerCase() === value.toLowerCase(),
+  );
+
+  if (idMatch) {
+    return idMatch;
+  }
+
+  // Match exact category name.
+
+  const nameMatch = categories.find(
+    (category) =>
+      normalizeCategory(category.name) === normalized,
+  );
+
+  if (nameMatch) {
+    return nameMatch;
+  }
+
+  // Support existing Bridal Lehenga routes.
+
+  if (normalized === "bridal") {
+    return categories.find(
+      (category) =>
+        getLegacyCategoryKey(category.name) === "bridal",
+    );
+  }
+
+  // Support existing Guest Lehenga routes.
+
+  if (
+    normalized === "occasion" ||
+    normalized === "guest"
+  ) {
+    return categories.find(
+      (category) =>
+        getLegacyCategoryKey(category.name) === "occasion",
+    );
+  }
+
+  return undefined;
+}
+
+/* ==========================================================
+   GENERATE CATEGORY URL
+========================================================== */
+
+function getCategoryPath(
+  category: AdminCategory,
+): string {
+  const legacyKey = getLegacyCategoryKey(category.name);
+
+  if (legacyKey === "bridal") {
+    return `${LEHENGAS_PATH}/bridal`;
+  }
+
+  if (legacyKey === "occasion") {
+    return `${LEHENGAS_PATH}/occasion`;
+  }
+
+  return `${LEHENGAS_PATH}?category=${encodeURIComponent(
+    category.id,
+  )}`;
+}
+
+/* ==========================================================
+   PRODUCT CREATION DATE
+========================================================== */
+
+function getCreationTime(product: Product): number {
+  const timestamp = Date.parse(product.createdAt || "");
+
+  return Number.isFinite(timestamp) ? timestamp : 0;
+}
+
+/* ==========================================================
    APPOINTMENT BUTTON
-========================================================= */
+
+   Gold silk ribbon reveal animation
+========================================================== */
+
+type AppointmentButtonProps = {
+  light?: boolean;
+};
 
 function AppointmentButton({
   light = false,
-}: {
-  light?: boolean;
-}) {
+}: AppointmentButtonProps) {
   return (
     <Link
       to={APPOINTMENT_PATH}
@@ -163,13 +267,12 @@ function AppointmentButton({
         px-7 py-3
         text-[11px] font-medium uppercase
         tracking-[0.15em]
-
+        transition-colors duration-500
         ${focusClass}
-
         ${
           light
-            ? "border-[#F5EFE3] bg-[#F5EFE3] text-[#28190F]!"
-            : "border-[#49301F] bg-[#49301F] text-[#F5EFE3]!"
+            ? "border-[#FCF7F0] bg-[#FCF7F0] text-[#28190F]!"
+            : "border-[#49301F] bg-[#49301F] text-[#FCF7F0]!"
         }
       `}
     >
@@ -181,14 +284,14 @@ function AppointmentButton({
           pointer-events-none absolute inset-0
           origin-left scale-x-0
           bg-[#D6B88E]
-          transition-transform duration-550 ease-out
+          transition-transform duration-500 ease-out
           group-hover:scale-x-100
           group-focus-visible:scale-x-100
           motion-reduce:transition-none
         "
       />
 
-      {/* Silk shimmer */}
+      {/* Silk reflection */}
 
       <span
         aria-hidden="true"
@@ -220,9 +323,8 @@ function AppointmentButton({
           aria-hidden="true"
           className="
             transition-transform duration-300
-            group-hover:translate-x-0.5
-            group-hover:-translate-y-0.5
-            motion-reduce:transition-none
+            motion-safe:group-hover:translate-x-0.5
+            motion-safe:group-hover:-translate-y-0.5
           "
         />
       </span>
@@ -230,19 +332,21 @@ function AppointmentButton({
   );
 }
 
-/* =========================================================
-   PREMIUM SORT DROPDOWN
+/* ==========================================================
+   SORT DROPDOWN
 
    Opens downwards.
-========================================================= */
+========================================================== */
+
+type SortDropdownProps = {
+  value: SortOption;
+  onChange: (value: SortOption) => void;
+};
 
 function SortDropdown({
   value,
   onChange,
-}: {
-  value: SortOption;
-  onChange: (value: SortOption) => void;
-}) {
+}: SortDropdownProps) {
   const id = useId();
 
   const reduceMotion = useReducedMotion();
@@ -253,10 +357,12 @@ function SortDropdown({
 
   const buttonRef = useRef<HTMLButtonElement>(null);
 
-  const selectedOption =
+  const selectedLabel =
     sortOptions.find(
       (option) => option.value === value,
-    ) ?? sortOptions[0];
+    )?.label || "New Arrivals";
+
+  /* Close dropdown when clicking outside */
 
   useEffect(() => {
     if (!open) return;
@@ -264,8 +370,7 @@ function SortDropdown({
     function handleOutsideClick(event: PointerEvent) {
       if (
         event.target instanceof Node &&
-        rootRef.current &&
-        !rootRef.current.contains(event.target)
+        !rootRef.current?.contains(event.target)
       ) {
         setOpen(false);
       }
@@ -287,41 +392,38 @@ function SortDropdown({
   return (
     <div
       ref={rootRef}
-      className="relative z-20 w-full sm:w-52.5"
+      className="relative z-30 w-full shrink-0 sm:w-52.5"
       onKeyDown={(event) => {
         if (event.key === "Escape" && open) {
           event.preventDefault();
+
           setOpen(false);
+
           buttonRef.current?.focus();
         }
       }}
       onBlur={(event) => {
         if (
-          event.relatedTarget &&
-          !rootRef.current?.contains(
-            event.relatedTarget,
-          )
+          event.relatedTarget instanceof Node &&
+          !rootRef.current?.contains(event.relatedTarget)
         ) {
           setOpen(false);
         }
       }}
     >
-      {/* Dropdown trigger */}
-
       <button
         ref={buttonRef}
         type="button"
+        aria-label={`Sort by: ${selectedLabel}`}
         aria-expanded={open}
-        aria-controls={
-          open ? `${id}-options` : undefined
-        }
+        aria-controls={open ? `${id}-options` : undefined}
         onClick={() => {
           setOpen((current) => !current);
         }}
         className={`
           flex min-h-12 w-full cursor-pointer
           items-center justify-between gap-3
-          border bg-[#F9F4EB]
+          border bg-[#FCF7F0]
           px-4 py-3
           text-left font-serif text-base
           transition-colors duration-300
@@ -331,12 +433,12 @@ function SortDropdown({
           ${
             open
               ? "border-[#BD9866]"
-              : "border-[#B6A795] hover:border-[#BD9866]"
+              : "border-[#D8C9B7] hover:border-[#BD9866]"
           }
         `}
       >
         <span className="text-[#604531]!">
-          {selectedOption.label}
+          {selectedLabel}
         </span>
 
         <motion.span
@@ -346,7 +448,7 @@ function SortDropdown({
           transition={{
             duration: reduceMotion ? 0 : 0.25,
           }}
-          className="shrink-0 text-[#927044]"
+          className="shrink-0 text-[#87623E]"
         >
           <ChevronDown
             size={17}
@@ -355,8 +457,6 @@ function SortDropdown({
           />
         </motion.span>
       </button>
-
-      {/* Dropdown menu */}
 
       <AnimatePresence>
         {open && (
@@ -380,16 +480,15 @@ function SortDropdown({
               duration: reduceMotion ? 0 : 0.2,
             }}
             className="
-              absolute inset-x-0 top-full
-              z-50 mt-1.5 origin-top
+              absolute inset-x-0 top-full z-50
+              mt-1.5 origin-top
               border border-[#BD9866]
-              bg-[#FBF7EE] p-1.5
+              bg-[#FCF7F0] p-1.5
               shadow-[0_12px_30px_rgba(40,25,15,0.15)]
             "
           >
             {sortOptions.map((option) => {
-              const selected =
-                value === option.value;
+              const selected = value === option.value;
 
               return (
                 <button
@@ -398,7 +497,9 @@ function SortDropdown({
                   aria-pressed={selected}
                   onClick={() => {
                     onChange(option.value);
+
                     setOpen(false);
+
                     buttonRef.current?.focus();
                   }}
                   className={`
@@ -412,8 +513,8 @@ function SortDropdown({
 
                     ${
                       selected
-                        ? "border-[#BD9866] bg-[#49301F] text-[#F5EFE3]!"
-                        : "border-transparent text-[#49301F]! hover:border-[#BD9866] hover:bg-[#E9DCCB]"
+                        ? "border-[#BD9866] bg-[#49301F] text-[#FCF7F0]!"
+                        : "border-transparent text-[#49301F]! hover:border-[#BD9866] hover:bg-[#E8DACB]"
                     }
                   `}
                 >
@@ -423,8 +524,8 @@ function SortDropdown({
                     <Check
                       size={15}
                       strokeWidth={1.5}
-                      className="text-[#D6B88E]"
                       aria-hidden="true"
+                      className="text-[#D6B88E]"
                     />
                   )}
                 </button>
@@ -437,59 +538,69 @@ function SortDropdown({
   );
 }
 
-/* =========================================================
+/* ==========================================================
    PRODUCT IMAGE
-========================================================= */
+
+   Uses the actual admin-managed product image.
+========================================================== */
+
+type ProductImageProps = {
+  src?: string;
+  alt: string;
+  eager?: boolean;
+};
 
 function ProductImage({
   src,
   alt,
-}: {
-  src: string;
-  alt: string;
-}) {
-  const [imageSource, setImageSource] = useState(src);
+  eager = false,
+}: ProductImageProps) {
+  const [failedSource, setFailedSource] =
+    useState<string | null>(null);
 
-  const [failed, setFailed] = useState(false);
-
-  const fallbackImage = "/images/lehenga-bridal.png";
+  const unavailable = !src || failedSource === src;
 
   return (
     <div
       className="
         relative aspect-4/5 w-full
-        overflow-hidden bg-[#E5D6C3]
+        overflow-hidden bg-[#E8DACB]
       "
     >
-      {failed ? (
+      {unavailable ? (
         <div
+          role="img"
+          aria-label={`${alt} — image unavailable`}
           className="
             absolute inset-0
-            flex items-center justify-center
-            px-4 text-center
-            font-serif text-base italic
-            text-[#604531]!
+            flex flex-col items-center justify-center
+            gap-3 px-4 text-center
+            text-[#87623E]!
           "
         >
-          Image coming soon
+          <ImageOff
+            size={32}
+            strokeWidth={1.2}
+            aria-hidden="true"
+          />
+
+          <span className="font-serif text-sm">
+            Image unavailable
+          </span>
         </div>
       ) : (
         <img
-          src={imageSource}
+          src={src}
           alt={alt}
-          loading="lazy"
+          loading={eager ? "eager" : "lazy"}
           decoding="async"
           onError={() => {
-            if (imageSource !== fallbackImage) {
-              setImageSource(fallbackImage);
-            } else {
-              setFailed(true);
-            }
+            setFailedSource(src);
           }}
           className="
             absolute inset-0 h-full w-full
             object-cover object-center
-            transition-transform duration-700
+            transition-transform duration-700 ease-out
             motion-safe:group-hover:scale-[1.045]
             motion-safe:group-focus-visible:scale-[1.045]
           "
@@ -499,28 +610,33 @@ function ProductImage({
   );
 }
 
-/* =========================================================
-   PRODUCT CARD
-========================================================= */
+/* ==========================================================
+   LEHENGA PRODUCT CARD
+========================================================== */
+
+type LehengaCardProps = {
+  product: Product;
+  index: number;
+};
 
 function LehengaCard({
-  item,
+  product,
   index,
-}: {
-  item: Lehenga;
-  index: number;
-}) {
+}: LehengaCardProps) {
   const reduceMotion = useReducedMotion();
+
+  const productImages = getProductImages(product);
+
+  const image = productImages[0];
+
+  const detailPath = getProductDetailPath(product);
 
   return (
     <motion.article
       initial={
         reduceMotion
           ? false
-          : {
-              opacity: 0,
-              y: 15,
-            }
+          : { opacity: 0, y: 15 }
       }
       whileInView={{
         opacity: 1,
@@ -532,59 +648,59 @@ function LehengaCard({
       }}
       transition={{
         duration: reduceMotion ? 0 : 0.5,
-        delay: reduceMotion
-          ? 0
-          : (index % 4) * 0.07,
+        delay: reduceMotion ? 0 : (index % 4) * 0.07,
       }}
       className="
-        group min-w-0
+        group h-full min-w-0
         border border-[#D8C9B7]
-        bg-[#F9F4EB]
+        bg-[#FCF7F0]
+        transition-shadow duration-500
+        hover:shadow-[0_12px_30px_rgba(40,25,15,0.08)]
       "
     >
       <Link
-        to={`${LEHENGAS_PATH}/${encodeURIComponent(item.slug)}`}
-        className={`group block ${focusClass}`}
-        aria-label={`View ${item.name}`}
+        to={detailPath}
+        aria-label={`View ${product.name}`}
+        className={`group flex h-full flex-col ${focusClass}`}
       >
         {/* Product image */}
 
         <div className="relative">
           <ProductImage
-            key={item.image}
-            src={item.image}
-            alt={item.name}
+            key={image || "unavailable"}
+            src={image}
+            alt={product.name}
+            eager={index < 4}
           />
 
-          {/* Featured status */}
+          {/* Featured product label */}
 
-          {item.featured && (
+          {product.featured && (
             <span
               className="
                 absolute left-3 top-3
                 border border-[#D6B88E]/60
                 bg-[#28190F]/85
-                px-3 py-1.5
-                text-[9px] uppercase
-                tracking-[0.13em]
-                text-[#F5EFE3]!
+                px-3 py-1.5 text-[9px]
+                uppercase tracking-[0.13em]
+                text-[#FCF7F0]!
               "
             >
               Featured
             </span>
           )}
 
-          {/* Image arrow */}
+          {/* Product image hover arrow */}
 
-          <div
+          <span
+            aria-hidden="true"
             className="
               absolute bottom-3 right-3
-              flex h-10 w-10
-              items-center justify-center
+              flex h-10 w-10 items-center justify-center
               rounded-full
-              border border-[#F5EFE3]/70
-              bg-[#28190F]/30
-              text-[#F5EFE3]!
+              border border-[#FCF7F0]/70
+              bg-[#28190F]/35
+              text-[#FCF7F0]!
               backdrop-blur-sm
               transition-all duration-300
               group-hover:border-[#D6B88E]
@@ -595,43 +711,48 @@ function LehengaCard({
             <ArrowUpRight
               size={16}
               strokeWidth={1.4}
-              aria-hidden="true"
               className="
                 transition-transform duration-300
-                group-hover:translate-x-0.5
-                group-hover:-translate-y-0.5
+                motion-safe:group-hover:translate-x-0.5
+                motion-safe:group-hover:-translate-y-0.5
               "
             />
-          </div>
+          </span>
         </div>
 
         {/* Product information */}
 
-        <div className="px-4 pb-5 pt-4 sm:px-5">
+        <div className="flex flex-1 flex-col px-4 pb-5 pt-4 sm:px-5">
+          {/* Live admin category */}
+
           <p
             className="
-              mb-2 text-[10px] uppercase
-              tracking-[0.14em]
-              text-[#604531]!
+              mb-2 text-[10px]
+              uppercase tracking-[0.14em]
+              text-[#87623E]!
             "
           >
-            {item.category === "bridal"
-              ? "Bridal Lehenga"
-              : "Guest Lehenga"}
+            {product.category || "Lehengas"}
           </p>
+
+          {/* Product name */}
 
           <h2
             className="
               font-display text-xl
               font-medium leading-tight
-              text-[#28190F]!
+              wrap-break-word text-[#28190F]!
+              transition-colors duration-300
+              group-hover:text-[#87623E]!
               sm:text-[25px]
             "
           >
-            {item.name}
+            {product.name}
           </h2>
 
-          {item.description && (
+          {/* Product description */}
+
+          {product.description?.trim() && (
             <p
               className="
                 mt-3 line-clamp-3
@@ -639,38 +760,76 @@ function LehengaCard({
                 text-[#604531]!
               "
             >
-              {item.description}
+              {product.description}
             </p>
           )}
 
-          <div
-            className="
-              mt-5 flex items-center justify-between
-              border-t border-[#D8C9B7]
-              pt-4
-            "
-          >
-            <span
+          {/* Card footer */}
+
+          <div className="mt-auto pt-5">
+            <div
               className="
-                text-[10px] uppercase
-                tracking-[0.12em]
-                text-[#49301F]!
+                flex items-center justify-between gap-3
+                border-t border-[#D8C9B7] pt-4
               "
             >
-              View Details
-            </span>
+              {/* Product colour */}
 
-            <ArrowUpRight
-              size={15}
-              strokeWidth={1.4}
-              aria-hidden="true"
-              className="
-                text-[#927044]
-                transition-transform duration-300
-                group-hover:translate-x-0.5
-                group-hover:-translate-y-0.5
-              "
-            />
+              {product.color?.trim() ? (
+                <span
+                  className="
+                    text-[10px]
+                    uppercase tracking-[0.1em]
+                    text-[#87623E]!
+                  "
+                >
+                  {product.color}
+                </span>
+              ) : (
+                <span />
+              )}
+
+              {/* View Details */}
+
+              <span
+                className="
+                  inline-flex shrink-0 items-center gap-2
+                  text-[10px] uppercase
+                  tracking-[0.12em]
+                  text-[#49301F]!
+                "
+              >
+                <span className="relative">
+                  View Details
+
+                  <span
+                    aria-hidden="true"
+                    className="
+                      absolute -bottom-1 left-0
+                      h-px w-full
+                      origin-left scale-x-0
+                      bg-[#BD9866]
+                      transition-transform duration-300
+                      group-hover:scale-x-100
+                      group-focus-visible:scale-x-100
+                      motion-reduce:transition-none
+                    "
+                  />
+                </span>
+
+                <ArrowUpRight
+                  size={15}
+                  strokeWidth={1.4}
+                  aria-hidden="true"
+                  className="
+                    text-[#87623E]
+                    transition-transform duration-300
+                    motion-safe:group-hover:translate-x-0.5
+                    motion-safe:group-hover:-translate-y-0.5
+                  "
+                />
+              </span>
+            </div>
           </div>
         </div>
       </Link>
@@ -678,9 +837,9 @@ function LehengaCard({
   );
 }
 
-/* =========================================================
+/* ==========================================================
    MAIN LEHENGAS PAGE
-========================================================= */
+========================================================== */
 
 export default function LehengasPage() {
   const { pathname } = useLocation();
@@ -692,151 +851,210 @@ export default function LehengasPage() {
   const [sortBy, setSortBy] =
     useState<SortOption>("newest");
 
-  /* =====================================================
-     CATEGORY FROM PATH
-
-     Supports:
-     /en/lehengas
-     /en/lehengas/bridal
-     /en/lehengas/occasion
-
-     Also supports previous category query URLs.
-  ===================================================== */
-
-  const pathParts = pathname
-    .split("/")
-    .filter(Boolean);
-
-  const pathCategory =
-    pathParts[pathParts.length - 1];
-
-  const queryCategory = searchParams.get("category");
-
-  const activeCategory: Category =
-    pathCategory === "bridal"
-      ? "bridal"
-      : pathCategory === "occasion"
-        ? "occasion"
-        : queryCategory === "bridal" ||
-            queryCategory === "occasion"
-          ? queryCategory
-          : "all";
-
-  const content = categoryContent[activeCategory];
-
-  /* =====================================================
+  /* ========================================================
      LIVE ADMIN PRODUCTS
-  ===================================================== */
+  ======================================================== */
 
   const publishedProducts =
     usePublishedProducts("lehengas");
 
-  const lehengas: Lehenga[] = useMemo(() => {
-    return publishedProducts.map((product) => {
-      const categoryName = String(
-        product.category ?? "",
-      ).toLowerCase();
+  /* ========================================================
+     LIVE ADMIN CATEGORIES
+  ======================================================== */
 
-      const isOccasion =
-        categoryName.includes("occasion") ||
-        categoryName.includes("guest") ||
-        categoryName.includes("party");
+  const registeredCategories =
+    useActiveProductCategories("lehengas");
 
-      const category: Exclude<Category, "all"> =
-        isOccasion ? "occasion" : "bridal";
+  /* ========================================================
+     CATEGORY DISPLAY ORDER
+  ======================================================== */
 
-      return {
-        id: product.id,
-        slug: getProductSlug(product),
-        category,
-        image:
-          product.image ||
-          "/images/lehenga-bridal.png",
-        featured: product.featured,
-        name: product.name,
-        description: product.description,
-      };
-    });
-  }, [publishedProducts]);
+  const activeCategories = useMemo(() => {
+    return [...registeredCategories].sort(
+      (a, b) =>
+        a.order - b.order ||
+        a.name.localeCompare(b.name),
+    );
+  }, [registeredCategories]);
 
-  /* =====================================================
-     FILTER AND SORT PRODUCTS
-  ===================================================== */
+  /* ========================================================
+     CATEGORY ROUTING
 
-  const filteredLehengas = useMemo(() => {
-    let items =
-      activeCategory === "all"
-        ? [...lehengas]
-        : lehengas.filter(
-            (item) =>
-              item.category === activeCategory,
-          );
+     /en/lehengas
+     /en/lehengas/bridal
+     /en/lehengas/occasion
+     /en/lehengas?category=category-id
+  ======================================================== */
 
-    if (sortBy === "oldest") {
-      items = [...items].reverse();
+  const pathParts = pathname.split("/").filter(Boolean);
+
+  const pathIdentifier = pathParts[2] || "";
+
+  const queryIdentifier =
+    searchParams.get("category") || "";
+
+  const requestedCategory =
+    pathIdentifier || queryIdentifier || "all";
+
+  const isAllCategories =
+    requestedCategory.trim().toLowerCase() === "all";
+
+  const activeCategory = resolveActiveCategory(
+    activeCategories,
+    requestedCategory,
+  );
+
+  const categoryUnavailable =
+    !isAllCategories && !activeCategory;
+
+  const selectedCategoryKey = isAllCategories
+    ? "all"
+    : activeCategory?.id || "unavailable";
+
+  /* ========================================================
+     DYNAMIC CATEGORY NAVIGATION
+  ======================================================== */
+
+  const categories = useMemo<CategoryTab[]>(() => {
+    return [
+      {
+        key: "all",
+        label: "All Lehengas",
+        path: LEHENGAS_PATH,
+      },
+
+      ...activeCategories.map((category) => ({
+        key: category.id,
+        label: category.name,
+        path: getCategoryPath(category),
+      })),
+    ];
+  }, [activeCategories]);
+
+  /* ========================================================
+     HERO CONTENT
+  ======================================================== */
+
+  const content = useMemo<HeroContent>(() => {
+    if (!activeCategory) {
+      return heroContent.all;
     }
 
-    if (sortBy === "featured") {
-      items = [...items].sort(
+    const legacyKey = getLegacyCategoryKey(
+      activeCategory.name,
+    );
+
+    if (legacyKey) {
+      return {
+        ...heroContent[legacyKey],
+        title: activeCategory.name,
+      };
+    }
+
+    return {
+      title: activeCategory.name,
+
+      description:
+        "Discover thoughtfully selected silhouettes, beautifully detailed craftsmanship and timeless elegance for your most memorable moments.",
+
+      image: heroContent.all.image,
+    };
+  }, [activeCategory]);
+
+  /* ========================================================
+     FILTER AND SORT LIVE PRODUCTS
+  ======================================================== */
+
+  const filteredLehengas = useMemo(() => {
+    if (categoryUnavailable) {
+      return [];
+    }
+
+    const items = isAllCategories
+      ? [...publishedProducts]
+      : publishedProducts.filter(
+          (product) =>
+            normalizeCategory(product.category || "") ===
+            normalizeCategory(activeCategory?.name || ""),
+        );
+
+    if (sortBy === "oldest") {
+      return items.sort(
         (a, b) =>
-          Number(Boolean(b.featured)) -
-          Number(Boolean(a.featured)),
+          getCreationTime(a) - getCreationTime(b),
       );
     }
 
-    return items;
-  }, [activeCategory, lehengas, sortBy]);
+    if (sortBy === "featured") {
+      return items.sort(
+        (a, b) =>
+          Number(Boolean(b.featured)) -
+            Number(Boolean(a.featured)) ||
+          getCreationTime(b) - getCreationTime(a),
+      );
+    }
+
+    return items.sort(
+      (a, b) =>
+        getCreationTime(b) - getCreationTime(a),
+    );
+  }, [
+    publishedProducts,
+    activeCategory,
+    isAllCategories,
+    categoryUnavailable,
+    sortBy,
+  ]);
+
+  /* ========================================================
+     RENDER PAGE
+  ======================================================== */
 
   return (
     <main
       lang="en"
       className="
-        min-h-[70vh]
-        bg-[#F5EFE3]!
+        mc-theme min-h-[70vh]
+        bg-[#F8F0E6]!
         text-[#28190F]!
       "
-      style={{
-        backgroundColor: "#F5EFE3",
-        color: "#28190F",
-      }}
     >
-      {/* =================================================
+      {/* ====================================================
           HERO SECTION
-
-          Different PNG image for each category.
-          Existing hero dimensions preserved.
-
-          Back navigation is provided by
-          CollectionDetailLayout in App.tsx.
-      ================================================= */}
+      ===================================================== */}
 
       <section
         className="
           relative isolate flex
-          min-h-67.5
-          items-center overflow-hidden
-          bg-[#28190F]!
+          min-h-67.5 items-center overflow-hidden
+          bg-[#28190F]
           sm:min-h-77.5
           lg:min-h-85
         "
       >
-        {/* Category-specific hero background */}
+        {/* Hero PNG image with fade animation */}
 
-        <img
+        <motion.img
           key={content.image}
           src={content.image}
           alt=""
+          aria-hidden="true"
           fetchPriority="high"
           decoding="async"
+          initial={
+            reduceMotion ? false : { opacity: 0 }
+          }
+          animate={{ opacity: 1 }}
+          transition={{
+            duration: reduceMotion ? 0 : 0.8,
+          }}
           onError={(event) => {
-            event.currentTarget.style.visibility =
-              "hidden";
+            event.currentTarget.style.visibility = "hidden";
           }}
           className="
             pointer-events-none
             absolute inset-0 -z-20
-            h-full w-full
-            object-cover
+            h-full w-full object-cover
             object-[65%_35%]
           "
         />
@@ -845,62 +1063,51 @@ export default function LehengasPage() {
 
         <div
           aria-hidden="true"
-          className="
-            pointer-events-none
-            absolute inset-0 -z-10
-          "
+          className="pointer-events-none absolute inset-0 -z-10"
           style={{
             background:
               "linear-gradient(90deg, rgba(40,25,15,0.94) 0%, rgba(40,25,15,0.70) 35%, rgba(40,25,15,0.28) 65%, rgba(40,25,15,0.08) 100%)",
           }}
         />
 
-        {/* Hero text with fade animation */}
+        {/* Hero content */}
 
         <motion.div
-          key={activeCategory}
+          key={selectedCategoryKey}
           initial={
             reduceMotion
               ? false
-              : {
-                  opacity: 0,
-                  y: 12,
-                }
+              : { opacity: 0, y: 12 }
           }
           animate={{
             opacity: 1,
             y: 0,
           }}
           transition={{
-            duration: reduceMotion ? 0 : 0.6,
+            duration: reduceMotion ? 0 : 0.65,
           }}
           className="
             mx-auto w-full max-w-360
-            px-6 py-10
-            sm:px-12
-            lg:px-16
+            px-6 py-10 sm:px-12 lg:px-16
           "
         >
           <h1
             className="
-              font-display
-              text-[38px] font-normal leading-tight
-              text-[#F5EFE3]!
+              font-display text-[38px]
+              font-normal leading-tight
+              wrap-break-word text-[#FCF7F0]!
               sm:text-[46px]
               lg:text-[54px]
             "
-            style={{
-              color: "#F5EFE3",
-            }}
           >
             {content.title}
           </h1>
 
           <p
             className="
-              mt-4 max-w-105
+              mt-4 max-w-120
               font-serif text-lg leading-relaxed
-              text-[#F5EFE3]!
+              text-[#FCF7F0]!
             "
           >
             {content.description}
@@ -912,61 +1119,57 @@ export default function LehengasPage() {
         </motion.div>
       </section>
 
-      {/* =================================================
+      {/* ====================================================
           CATEGORY FILTER AND SORT
-      ================================================= */}
+      ===================================================== */}
 
       <section
         className="
-          mx-auto max-w-[1440px]
+          mx-auto max-w-360
           px-5 pb-6 pt-8
-          sm:px-10
-          lg:px-14
+          sm:px-10 lg:px-14
         "
       >
         <div
           className="
             flex flex-col gap-5
-            border-b border-[#D8C9B7]
-            pb-5
-            lg:flex-row
-            lg:items-center
-            lg:justify-between
+            border-b border-[#D8C9B7] pb-5
+            xl:flex-row xl:items-center
+            xl:justify-between
           "
         >
-          {/* Category navigation */}
+          {/* Dynamic category tabs */}
 
           <nav
             aria-label="Lehenga categories"
             className="
-              flex flex-wrap items-center gap-2
-              sm:gap-3
+              flex min-w-0 flex-wrap
+              items-center gap-2 sm:gap-3
             "
           >
             {categories.map((category) => {
               const active =
-                activeCategory === category.key;
+                selectedCategoryKey === category.key;
 
               return (
                 <Link
                   key={category.key}
                   to={category.path}
-                  aria-current={
-                    active ? "page" : undefined
-                  }
+                  aria-current={active ? "page" : undefined}
                   className={`
-                    inline-flex min-h-11
-                    items-center justify-center
-                    border px-4 py-2.5
-                    font-serif text-sm
+                    relative isolate inline-flex
+                    min-h-11 items-center justify-center
+                    overflow-hidden border
+                    px-4 py-2.5
+                    text-center font-serif text-sm
                     transition-colors duration-300
 
                     ${focusClass}
 
                     ${
                       active
-                        ? "border-[#49301F] bg-[#49301F] text-[#F5EFE3]!"
-                        : "border-[#B6A795] bg-transparent text-[#49301F]! hover:border-[#BD9866] hover:bg-[#EDE0CE]"
+                        ? "border-[#49301F] bg-[#49301F] text-[#FCF7F0]!"
+                        : "border-[#D8C9B7] bg-transparent text-[#49301F]! hover:border-[#BD9866] hover:bg-[#E8DACB]"
                     }
                   `}
                 >
@@ -976,22 +1179,20 @@ export default function LehengasPage() {
             })}
           </nav>
 
-          {/* Product count and sort */}
+          {/* Product count and sort dropdown */}
 
           <div
             className="
-              flex flex-col items-start gap-3
-              sm:flex-row
-              sm:items-center
-              sm:justify-between
-              lg:justify-end
+              flex shrink-0 flex-col items-start gap-3
+              sm:flex-row sm:items-center
+              sm:justify-between xl:justify-end
             "
           >
             <span
               role="status"
+              aria-live="polite"
               className="
-                shrink-0
-                font-serif text-sm
+                shrink-0 font-serif text-sm
                 text-[#604531]!
               "
             >
@@ -1009,59 +1210,66 @@ export default function LehengasPage() {
         </div>
       </section>
 
-      {/* =================================================
+      {/* ====================================================
           PRODUCT COLLECTION GRID
-      ================================================= */}
+      ===================================================== */}
 
       <section
+        aria-label="Lehenga collection"
         className="
-          mx-auto max-w-[1440px]
+          mx-auto max-w-360
           px-5 pb-12
           sm:px-10
-          lg:px-14
-          lg:pb-16
+          lg:px-14 lg:pb-16
         "
       >
         {filteredLehengas.length > 0 ? (
           <div
             className="
-              grid grid-cols-1
-              items-start gap-5
+              grid auto-rows-fr grid-cols-1
+              items-stretch gap-5
               min-[480px]:grid-cols-2
               lg:grid-cols-3
               xl:grid-cols-4
               lg:gap-6
             "
           >
-            {filteredLehengas.map(
-              (item, index) => (
-                <LehengaCard
-                  key={item.id}
-                  item={item}
-                  index={index}
-                />
-              ),
-            )}
+            {filteredLehengas.map((product, index) => (
+              <LehengaCard
+                key={product.id}
+                product={product}
+                index={index}
+              />
+            ))}
           </div>
         ) : (
-          /* Empty collection state */
-
-          <div
+          <motion.div
+            initial={
+              reduceMotion ? false : { opacity: 0 }
+            }
+            animate={{ opacity: 1 }}
+            transition={{
+              duration: reduceMotion ? 0 : 0.4,
+            }}
             className="
               flex min-h-60 flex-col
               items-center justify-center
               border border-[#D8C9B7]
-              bg-[#F9F4EB]
+              bg-[#FCF7F0]
               px-6 py-10 text-center
             "
           >
+            {/* Empty collection message */}
+
             <h2
               className="
                 font-display text-3xl
                 text-[#28190F]!
               "
             >
-              No pieces found
+              {categoryUnavailable
+                ? "Category Unavailable"
+                : "No Pieces Found"}
             </h2>
 
             <p
@@ -1071,55 +1279,120 @@ export default function LehengasPage() {
                 text-[#604531]!
               "
             >
-              {activeCategory === "all"
-                ? "Our collection is currently being updated."
-                : "Discover more pieces from our complete lehenga collection."}
+              {categoryUnavailable
+                ? "This category is currently unavailable. Please explore our complete lehenga collection."
+                : isAllCategories
+                  ? "There are currently no pieces available in this collection."
+                  : "Discover more pieces from our complete lehenga collection."}
             </p>
 
-            {activeCategory !== "all" && (
+            {!isAllCategories && (
               <Link
                 to={LEHENGAS_PATH}
                 className={`
                   mt-6 inline-flex min-h-11
-                  items-center justify-center
+                  items-center justify-center gap-3
                   border border-[#49301F]
-                  px-6 py-3
-                  font-serif text-base
+                  px-6 py-3 font-serif text-base
                   text-[#49301F]!
                   transition-colors duration-300
                   hover:bg-[#49301F]
-                  hover:text-[#F5EFE3]!
+                  hover:text-[#FCF7F0]!
 
                   ${focusClass}
                 `}
               >
                 View All Lehengas
+
+                <ArrowUpRight
+                  size={15}
+                  strokeWidth={1.4}
+                  aria-hidden="true"
+                />
               </Link>
             )}
-          </div>
+          </motion.div>
         )}
       </section>
 
-      {/* =================================================
+      {/* ====================================================
           EDITORIAL STATEMENT
-      ================================================= */}
+      ===================================================== */}
+
+      <section className="mx-auto max-w-360 px-5 sm:px-10 lg:px-14">
+        <div
+          className="
+            border border-[#D8C9B7]
+            bg-[#E8DACB]
+            px-6 py-10 text-center
+            sm:px-12 lg:py-12
+          "
+        >
+          <motion.div
+            initial={
+              reduceMotion
+                ? false
+                : { opacity: 0, y: 12 }
+            }
+            whileInView={{
+              opacity: 1,
+              y: 0,
+            }}
+            viewport={{
+              once: true,
+              amount: 0.15,
+            }}
+            transition={{
+              duration: reduceMotion ? 0 : 0.55,
+            }}
+            className="mx-auto max-w-190"
+          >
+            <h2
+              className="
+                font-display text-3xl
+                font-normal leading-tight
+                text-[#28190F]!
+                sm:text-4xl
+              "
+            >
+              Elegance that lives beyond the occasion.
+            </h2>
+
+            <div
+              aria-hidden="true"
+              className="mx-auto my-5 h-px w-14 bg-[#BD9866]"
+            />
+
+            <p
+              className="
+                font-serif text-lg leading-relaxed
+                text-[#49301F]!
+              "
+            >
+              Every piece is selected with an appreciation
+              for detail, proportion and timeless Indian
+              craftsmanship — creating a collection that
+              feels considered today and cherished tomorrow.
+            </p>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* ====================================================
+          APPOINTMENT CALL TO ACTION
+      ===================================================== */}
 
       <section
         className="
-          mx-5 bg-[#EDE0CE]
-          px-6 py-10 text-center
-          sm:mx-10 sm:px-12
-          lg:mx-14 lg:py-12
+          px-6 pb-12 pt-10 text-center
+          sm:pb-16 sm:pt-14
         "
       >
         <motion.div
           initial={
             reduceMotion
               ? false
-              : {
-                  opacity: 0,
-                  y: 12,
-                }
+              : { opacity: 0, y: 12 }
           }
           whileInView={{
             opacity: 1,
@@ -1127,12 +1400,12 @@ export default function LehengasPage() {
           }}
           viewport={{
             once: true,
-            amount: 0.15,
+            amount: 0.2,
           }}
           transition={{
-            duration: reduceMotion ? 0 : 0.55,
+            duration: reduceMotion ? 0 : 0.6,
           }}
-          className="mx-auto max-w-190"
+          className="mx-auto max-w-3xl"
         >
           <h2
             className="
@@ -1142,58 +1415,13 @@ export default function LehengasPage() {
               sm:text-4xl
             "
           >
-            Elegance that lives beyond the occasion.
+            Find the piece made for your moment.
           </h2>
 
-          <div
-            aria-hidden="true"
-            className="
-              mx-auto my-5
-              h-px w-14
-              bg-[#BD9866]
-            "
-          />
-
-          <p
-            className="
-              font-serif text-lg leading-relaxed
-              text-[#49301F]!
-            "
-          >
-            Every piece is selected with an
-            appreciation for detail, proportion
-            and timeless Indian craftsmanship —
-            creating a collection that feels
-            considered today and cherished tomorrow.
-          </p>
+          <div className="mt-6">
+            <AppointmentButton />
+          </div>
         </motion.div>
-      </section>
-
-      {/* =================================================
-          APPOINTMENT CALL TO ACTION
-      ================================================= */}
-
-      <section
-        className="
-          px-6 pb-12 pt-10
-          text-center
-          sm:pb-16
-        "
-      >
-        <h2
-          className="
-            font-display text-3xl
-            font-normal leading-tight
-            text-[#28190F]!
-            sm:text-4xl
-          "
-        >
-          Find the piece made for your moment.
-        </h2>
-
-        <div className="mt-6">
-          <AppointmentButton />
-        </div>
       </section>
 
       {/* Header and Footer are rendered globally in App.tsx. */}

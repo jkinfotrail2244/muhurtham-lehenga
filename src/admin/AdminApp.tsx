@@ -84,6 +84,7 @@ import {
 ========================================================== */
 
 import "./admin.css";
+import { confirmAction, notifyError, notifySuccess } from "./services/adminAlerts";
 import "./appointment/appointment.css";
 
 /* ==========================================================
@@ -92,6 +93,7 @@ import "./appointment/appointment.css";
 
 type AdminAppProps = {
   onLogout: () => void;
+  onChangePassword?: (current: string, next: string) => Promise<void>;
 };
 
 type AppointmentTableProps = {
@@ -526,9 +528,14 @@ function AppointmentTable({
                         <button
                           type="button"
                           className="mc-btn-accept"
-                          onClick={() =>
-                            acceptAppointment(item.id)
-                          }
+                          onClick={async () => {
+                            if (!(await confirmAction("Accept appointment?", "Confirm this appointment request.", "Accept"))) return;
+                            try {
+                              const result = acceptAppointment(item.id);
+                              if (!result.success) throw new Error(result.error || "Unable to accept appointment.");
+                              await notifySuccess("Appointment accepted");
+                            } catch (e) { await notifyError(e); }
+                          }}
                           title="Accept appointment"
                         >
                           <CheckCircle2 size={13} />
@@ -539,12 +546,14 @@ function AppointmentTable({
                         <button
                           type="button"
                           className="mc-btn-reject"
-                          onClick={() =>
-                            rejectAppointment(
-                              item.id,
-                              "Showroom consultation unavailable at requested time.",
-                            )
-                          }
+                          onClick={async () => {
+                            if (!(await confirmAction("Reject appointment?", "Reject this appointment request?", "Reject"))) return;
+                            try {
+                              const result = rejectAppointment(item.id, "Showroom consultation unavailable at requested time.");
+                              if (!result.success) throw new Error(result.error || "Unable to reject appointment.");
+                              await notifySuccess("Appointment rejected");
+                            } catch (e) { await notifyError(e); }
+                          }}
                           title="Reject appointment"
                         >
                           <X size={13} />
@@ -891,6 +900,7 @@ function AdminNotFound() {
 
 export default function AdminApp({
   onLogout,
+  onChangePassword,
 }: AdminAppProps) {
   const appointments = useAppointments();
   const settings = useAdminSettings();
@@ -942,7 +952,8 @@ export default function AdminApp({
     setSidebarOpen(false);
   }
 
-  function handleLogout() {
+  async function handleLogout() {
+    if (!(await confirmAction("Sign out?", "End your current admin session.", "Sign out"))) return;
     setSidebarOpen(false);
     setNotificationsOpen(false);
     setProfileOpen(false);
@@ -1284,7 +1295,7 @@ export default function AdminApp({
             />
 
             <Route path="categories" element={<CategoriesPage />} />
-            <Route path="settings" element={<SettingsPage />} />
+            <Route path="settings" element={<SettingsPage onChangePassword={onChangePassword} onPasswordChanged={onLogout} />} />
 
             <Route
               path="offers"
